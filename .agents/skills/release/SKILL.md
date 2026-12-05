@@ -116,13 +116,22 @@ git push origin vX.Y.Z
 
 ### 7. Promote `development` → `main`
 
-Open a second PR to bring `main` up to the tagged state:
+Fast-forward `main` to the tag by pushing it. **Do not open a
+`development` → `main` PR**: the repository deletes head branches on merge
+("Automatically delete head branches"), so merging one deletes `development`.
+An open PR with `development` as its head also makes GitHub treat the next
+release PR into `development` as stacked, and `gh pr merge` can refuse it.
 
 ```sh
-gh pr create --base main --head development --title "Merge development → main (vX.Y.Z)"
+git fetch origin
+git merge-base --is-ancestor origin/main vX.Y.Z   # must succeed: main has nothing of its own
+git push origin vX.Y.Z^{commit}:refs/heads/main
 ```
 
-Merging it runs `ci.yml` on `main` as a final green check.
+If `main` has commits that are not on `development`, stop and bring them onto
+`development` first. Never force-push `main`.
+
+The push runs `ci.yml` on `main` as a final green check.
 
 ## What the tag triggers
 
@@ -198,5 +207,5 @@ not release-time config.
 - [ ] Commit `Release X.Y.Z: bump the workspace`.
 - [ ] PR → `development`, reviewed, merged.
 - [ ] `vX.Y.Z` tag on the merge commit, pushed.
-- [ ] `development` → `main` PR opened/merged.
+- [ ] `main` fast-forwarded to the tag (no PR).
 - [ ] Both tag workflows green (crates.io + Swift).
