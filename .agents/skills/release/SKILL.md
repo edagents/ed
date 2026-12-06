@@ -103,8 +103,16 @@ gh pr edit <n> --add-assignee <you> --add-reviewer <reviewer>
 After approval, merge the PR, update local `development`, and tag **the merge
 commit** (this is what every historical release tag points at):
 
+Give the merge commit a body that credits Eda. GitHub writes the merge commit's
+message itself and copies nothing from the PR description or the branch's
+commits, so the trailer has to be passed here. Take `<eda-version>` from
+`crates/ed-cli/Cargo.toml`. `noreply@edagents.dev` is a verified email on the
+`eda-cli` GitHub account, so the trailer links to it.
+
 ```sh
-gh pr merge <n> --merge
+gh pr merge <n> --merge --body "Release X.Y.Z
+
+Co-Authored-By: Eda v<eda-version> <noreply@edagents.dev>"
 git checkout development && git pull
 git tag vX.Y.Z <merge-sha>
 git push origin vX.Y.Z
