@@ -38,6 +38,7 @@ pub mod cli;
 pub mod content;
 pub mod llm;
 mod local;
+mod onde_sign_in;
 mod server;
 pub mod store;
 pub mod tools;
@@ -56,6 +57,7 @@ pub use auth::{AuthCtx, AuthProvider};
 pub use content::AudioHints;
 pub use ed_mcp;
 pub use llm::{LlmConfig, LlmEnv, Provider};
+pub use onde_sign_in::{ONDE_SIGN_IN_METHOD_ID, OndeSignIn};
 pub use server::{ServeOptions, serve, serve_stdio};
 pub use tools::{
     DescribeCtx, ToolCtx, ToolOutcome, Toolset, absolutize, function_def, normalize, resolve_in,
@@ -154,7 +156,8 @@ pub trait Profile: Send + Sync + 'static {
     /// A sign-in of the product's own, for products whose credentials are not an API key in
     /// the environment. With one, `initialize` advertises its method, the turn loop reads
     /// its [`LlmConfig`], and `authenticate` and `logout` delegate to it. `None` keeps the
-    /// terminal `--setup` flow.
+    /// terminal `--setup` flow. [`OndeSignIn`] is a ready-made browser sign-in to Onde
+    /// Inference.
     fn auth(&self) -> Option<Arc<dyn AuthProvider>> {
         None
     }

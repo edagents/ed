@@ -240,7 +240,7 @@ jobs:
           # Not "latest": the SDK's vX.Y.Z releases keep that.
           gh release view "$TAG" >/dev/null 2>&1 \
             || gh release create "$TAG" --verify-tag --latest=false \
-                 --title "Ed CLI $VERSION" --notes-file notes.md
+                 --title "Eda $VERSION" --notes-file notes.md
           gh release upload "$TAG" dist/* --clobber
 
   pypi:
