@@ -1,11 +1,11 @@
-# Ed CLI
+# Eda
 
-Ed is a coding agent for your terminal and your editor. The command is `eda`.
+Eda is a coding agent for your terminal and your editor, built on the [Ed SDK](https://github.com/edagents/ed). The command is `eda`.
 
 It reads, searches, edits and runs code in your project, and asks before it changes a file or
 runs a command. It works in any [Agent Client Protocol](https://agentclientprotocol.com)
-editor. You bring the model: an [Onde Inference](https://ondeinference.com) key or any OpenAI
-API compatible endpoint.
+editor. You bring the model: sign in with [Onde Inference](https://ondeinference.com), or use a
+key of your own for any OpenAI API compatible endpoint.
 
 ## Install
 
@@ -20,7 +20,8 @@ Archives for macOS, Linux and Windows, with checksums, are on the
 ## Use
 
 ```sh
-eda --setup    # choose a provider and store its key
+eda --login    # sign in with Onde in your browser
+eda --setup    # or choose a provider and store a key of your own
 eda            # terminal UI in the current directory
 eda --acp      # what an editor runs
 eda --a2a      # serve it to other agents over A2A
@@ -34,5 +35,5 @@ configure.
 
 ## License
 
-MIT OR Apache-2.0, like the rest of [Ed](https://github.com/edagents/ed). The source is in
+MIT OR Apache-2.0, like the rest of the [Ed SDK](https://github.com/edagents/ed). The source is in
 `crates/ed-cli`.

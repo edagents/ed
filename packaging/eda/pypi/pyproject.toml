@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "ed-agent-cli"
-description = "Ed, a coding agent for your terminal and your editor."
+description = "Eda, a coding agent for your terminal and your editor."
 readme = "README.md"
 requires-python = ">=3.8"
 dynamic = ["version"]

@@ -5,13 +5,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use ed_acp::{AgentInfo, LlmEnv, Profile, PromptCtx, Toolset, WorkspaceTools, llm};
+use ed_acp::{
+    AgentInfo, AuthProvider, LlmEnv, OndeSignIn, Profile, PromptCtx, Toolset, WorkspaceTools, llm,
+};
 
 use crate::search::SearchTools;
 
 pub const INFO: AgentInfo = AgentInfo {
     name: "eda",
-    display_name: "Ed",
+    display_name: "Eda",
     version: env!("CARGO_PKG_VERSION"),
     env: LlmEnv {
         prefix: "EDA",
@@ -39,6 +41,16 @@ impl Profile for Eda {
         system_prompt(ctx.surface, ctx.cwd, ctx.roots)
     }
 
+    /// Sign in with Onde in the browser, unless whoever started the process named a provider
+    /// (`EDA_PROVIDER`): they brought a key of their own, so terminal `--setup` applies.
+    fn auth(&self) -> Option<Arc<dyn AuthProvider>> {
+        let named = std::env::var(INFO.env.var("PROVIDER")).is_ok_and(|v| !v.trim().is_empty());
+        if named {
+            return None;
+        }
+        Some(Arc::new(OndeSignIn::new(INFO).terminal_hint("eda --login")))
+    }
+
     fn toolsets(&self) -> Vec<Arc<dyn Toolset>> {
         let mut sets: Vec<Arc<dyn Toolset>> = vec![Arc::new(WorkspaceTools), Arc::new(SearchTools)];
         // Other agents it may message, from `EDA_A2A_PEERS`.
@@ -60,7 +72,7 @@ fn system_prompt(surface: &str, cwd: &Path, roots: &[PathBuf]) -> String {
         "inside the user's editor"
     };
     let mut prompt = format!(
-        "You are Ed, a coding agent working {place}.\n\
+        "You are Eda, a coding agent built on the Ed SDK, working {place}.\n\
          Working directory: {}\n",
         cwd.display()
     );

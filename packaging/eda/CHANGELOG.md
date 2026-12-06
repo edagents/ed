@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The agent is called Eda. It was Ed, which the model mixed up with the SDK. The command, the
+  config directory and the `EDA_*` variables don't change.
+- Sign in with Onde in the browser: editors show a "Sign in with Onde" button (Zed, Xcode and
+  Android Studio), and `eda --login` does the same from a terminal. `eda --setup` stays for a key
+  of your own, and an `EDA_PROVIDER` in the environment keeps the old behaviour.
+
 ## 0.1.0
 
 First release.
