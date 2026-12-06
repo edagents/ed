@@ -11,6 +11,21 @@ supplies a `Profile`: its name, prompt, tools, slash commands and built-in MCP s
 Test an agent built on it with [`ed-acp-testkit`](https://crates.io/crates/ed-acp-testkit), and
 drive it from a terminal with [`ed-acp-tui`](https://crates.io/crates/ed-acp-tui).
 
+## Sign in with Onde
+
+Without a `Profile::auth`, the only sign-in is terminal auth (`--setup`, paste a key), which
+Android Studio doesn't offer. Return `OndeSignIn` and the agent offers a browser sign-in to
+Onde Inference instead, through URL elicitation when the client supports it:
+
+```rust
+fn auth(&self) -> Option<Arc<dyn AuthProvider>> {
+    Some(Arc::new(OndeSignIn::new(self.info())))
+}
+```
+
+The key lands in the same `env` file `--setup` writes. `OndeSignIn::login_in_terminal` backs a
+`--login` flag, and `logo_png` and `terminal_hint` adjust the page and the error text.
+
 ## Copyright
 
 © 2026 Seto Elkahfi ([Onde Inference](https://ondeinference.com)).

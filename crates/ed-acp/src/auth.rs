@@ -4,6 +4,7 @@
 //! and the key lands in the `env` file. A product whose credentials come from somewhere else
 //! (a browser sign-in, a stored session) supplies an [`AuthProvider`] from
 //! [`Profile::auth`](crate::Profile::auth) and the agent defers to it.
+//! [`OndeSignIn`](crate::OndeSignIn) is a ready-made one: the browser sign-in to Onde Inference.
 
 use agent_client_protocol::schema::v1::{AuthMethod, ClientCapabilities, RequestId};
 use agent_client_protocol::{Client, ConnectionTo};
