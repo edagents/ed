@@ -15,6 +15,8 @@ members = [
     "uniffi-bindgen",
     # The Python SDK, built with maturin.
     "sdk/python",
+    # `eda`, the coding agent. Released as binaries and wheels from `cli-v*` tags.
+    "crates/ed-cli",
 ]
 # Built only for wasm32 with its own lockfile: see examples/web-chat/README.md.
 exclude = ["examples/web-chat"]

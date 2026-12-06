@@ -1,0 +1,33 @@
+[build-system]
+requires = ["maturin>=1.9,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "ed-agent-cli"
+description = "Ed, a coding agent for your terminal and your editor."
+readme = "README.md"
+requires-python = ">=3.8"
+dynamic = ["version"]
+license = "MIT OR Apache-2.0"
+# LICENSE-* are copied here, with THIRD_PARTY_LICENSES.txt, by the release workflow.
+license-files = ["LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_LICENSES.txt"]
+authors = [{ name = "Seto Elkahfi" }]
+keywords = ["acp", "agent", "cli", "coding-agent"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+]
+
+[project.urls]
+Homepage = "https://github.com/edagents/ed"
+Repository = "https://github.com/edagents/ed"
+
+[tool.maturin]
+manifest-path = "../../../crates/ed-cli/Cargo.toml"
+bindings = "bin"
+strip = true
+# Keeps the test-only MCP stub out of the wheel.
+no-default-features = true
