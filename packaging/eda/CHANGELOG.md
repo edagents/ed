@@ -7,6 +7,8 @@
 - Sign in with Onde in the browser: editors show a "Sign in with Onde" button (Zed, Xcode and
   Android Studio), and `eda --login` does the same from a terminal. `eda --setup` stays for a key
   of your own, and an `EDA_PROVIDER` in the environment keeps the old behaviour.
+- Commits Eda helps write end with `Co-Authored-By: Eda v<version> <noreply@edagents.dev>`. Set
+  `EDA_COMMIT_TRAILER=off` to turn it off.
 
 ## 0.1.0
 
