@@ -1,0 +1,48 @@
+[package]
+name = "ed-agent-cli"
+description = "Ed, a coding agent for your terminal and your editor."
+# Its own number: the CLI is released with `cli-vX.Y.Z` tags, apart from the SDK.
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+license.workspace = true
+# Released as binaries and wheels from `cli-v*` tags, not to crates.io.
+publish = false
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "eda"
+path = "src/main.rs"
+
+[[bin]]
+name = "eda-mcp-stub"
+path = "src/bin/mcp_stub.rs"
+required-features = ["test-binaries"]
+
+# On by default so `cargo test` builds the MCP stub the conformance suite spawns. Release builds
+# pass `--no-default-features`, so they never carry it.
+[features]
+default = ["test-binaries"]
+test-binaries = ["ed-mcp/test-server"]
+
+[dependencies]
+ed-a2a.workspace = true
+ed-acp.workspace = true
+ed-acp-tui.workspace = true
+ed-mcp.workspace = true
+agent-client-protocol.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+globset = "0.4"
+ignore = "0.4"
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio-util.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+ed-acp-testkit = { path = "../ed-acp-testkit" }
