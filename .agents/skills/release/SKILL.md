@@ -158,11 +158,16 @@ here — this is the safety net for step 6.
 - Workspace-member dev-deps must be path-only (`foo = { path = "../foo" }`), not
   `foo.workspace = true`. cargo-workspaces strips dev-deps that carry a version,
   which changes `Cargo.lock` and fails the `--locked` publish (ed-claude 1.4.0).
-- The trusted-publishing token is short-lived. In v1.5.0 it expired after four
-  of the eight crates and the rest got `403 Invalid authentication token`, but
-  cargo-workspaces 0.4.2 still exited 0. A final step now checks every planned
-  crate against the crates.io index and fails the job if one is missing. Fix a
-  failed run by dispatching the workflow again on the same tag (see below).
+- The publish uses the `CARGO_REGISTRY_TOKEN` repository secret, like the other
+  repos' crates.io workflows. It used to use a trusted-publishing (OIDC) token,
+  which lasts about 30 minutes and expired partway through v1.5.0 and v1.7.0:
+  the remaining crates got `403 Invalid authentication token`. The secret's
+  token is scoped to `ed-*`; replace it with
+  `gh secret set CARGO_REGISTRY_TOKEN -R edagents/ed` before it expires.
+- cargo-workspaces 0.4.2 can still exit 0 when crates.io rejects an upload. A
+  final step checks every planned crate against the crates.io index and fails
+  the job if one is missing. Fix a failed run by dispatching the workflow again
+  on the same tag (see below).
 
 ### `release-sdk-swift.yml` → XCFramework + `ed-swift`
 
@@ -175,9 +180,9 @@ here — this is the safety net for step 6.
 
 ## Adding a new crate
 
-crates.io only allows a trusted publisher on a crate that already exists
-(RFC 3691), so a new crate's first version goes up by hand, before the tag that
-would publish it:
+If the `CARGO_REGISTRY_TOKEN` secret's token has `publish-new` and its crate
+pattern matches the new name (`ed-*`), the tag publishes the new crate like any
+other. Otherwise its first version goes up by hand, before the tag:
 
 1. Create a token with scope `publish-new` only, crate pattern set to the new
    crate, expiry 1 day. Keep it in `CARGO_REGISTRY_TOKEN` for one command; never
@@ -187,10 +192,7 @@ would publish it:
    placeholder `0.0.1` (empty `lib.rs`, same license and metadata) from a
    scratch directory. A caret requirement such as `"1.4"` never selects it.
 3. Revoke the token.
-4. On the crate's Settings → Trusted Publishing, add a GitHub publisher: owner
-   `ondeinference`, repository `ed`, workflow `release-sdk-rust.yml`, and the
-   same environment as `ed-acp`. Check the owners match `ed-acp`'s.
-5. Tag as usual. The real crate then publishes through OIDC.
+4. Tag as usual.
 
 ## Manual / recovery runs
 
