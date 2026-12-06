@@ -38,7 +38,7 @@ configure.
 When you ask Eda to commit, it ends the message with this line, so the commit credits it:
 
 ```
-Co-Authored-By: Eda v0.1.0 <noreply@edagents.dev>
+Co-Authored-By: Eda v<version> <noreply@edagents.dev>
 ```
 
 The version is the one you run. No GitHub account is linked to the address, so GitHub shows the
