@@ -107,7 +107,8 @@ async fn main() -> anyhow::Result<()> {
     }
     let mut options = ServeOptions::from_env(&INFO);
     options.yolo |= args.yolo;
-    // `--setup` wins over `--acp`: terminal sign-in appends it to the editor's arguments.
+    // `--setup` and `--login` win over `--acp` and `--a2a`: an editor that runs a terminal
+    // sign-in appends the flag to the arguments it already starts the agent with.
     if args.setup {
         cli::setup(&INFO).await?;
     } else if args.login {
@@ -164,6 +165,12 @@ mod tests {
     fn setup_parses_after_acp() {
         let args = parse(&["--acp", "--setup"]).unwrap();
         assert!(args.acp && args.setup);
+    }
+
+    #[test]
+    fn login_parses_after_acp() {
+        let args = parse(&["--acp", "--login"]).unwrap();
+        assert!(args.acp && args.login);
     }
 
     #[test]
