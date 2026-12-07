@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The launcher is tiny, so target an old runtime and let it run on newer ones. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>eda</ToolCommandName>
+    <PackageId>EdAgents.Eda</PackageId>
+    <!-- The release workflow passes the version from the tag. -->
+    <Version>0.0.0</Version>
+    <Authors>Seto Elkahfi</Authors>
+    <Description>Eda, a coding agent for your terminal and your editor.</Description>
+    <PackageTags>acp;agent;cli;coding-agent</PackageTags>
+    <PackageProjectUrl>https://github.com/edagents/ed</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/edagents/ed</RepositoryUrl>
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="THIRD_PARTY_LICENSES.txt" Pack="true" PackagePath="/" />
+    <!-- render-nuget.py fills native/<rid>/ with the release binaries. -->
+    <None Include="native/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
