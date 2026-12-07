@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Install on Windows with Scoop, from the `edagents/scoop-bucket` bucket.
 - The agent is called Eda. It was Ed, which the model mixed up with the SDK. The command, the
   config directory and the `EDA_*` variables don't change.
 - Sign in with Onde in the browser: editors show a "Sign in with Onde" button (Zed, Xcode and

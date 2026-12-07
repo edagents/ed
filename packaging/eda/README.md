@@ -14,6 +14,13 @@ brew install edagents/tap/eda                 # macOS and Linux
 pip install ed-agent-cli                      # or: uvx --from ed-agent-cli eda
 ```
 
+On Windows with [Scoop](https://scoop.sh):
+
+```sh
+scoop bucket add edagents https://github.com/edagents/scoop-bucket
+scoop install eda
+```
+
 Archives for macOS, Linux and Windows, with checksums, are on the
 [releases page](https://github.com/edagents/ed/releases) (the `cli-v*` releases).
 

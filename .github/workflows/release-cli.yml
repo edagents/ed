@@ -2,8 +2,8 @@ name: Release CLI (eda)
 
 # A `cli-vX.Y.Z` tag builds `eda` for six targets and five wheels, then publishes a GitHub release,
 # the `ed-agent-cli` wheels on PyPI (Trusted Publishing: PyPI trusts this file and the `pypi`
-# environment) and the Homebrew formula. The CLI has its own version, apart from the SDK's `vX.Y.Z`.
-# A manual run builds and checks only, unless `publish` is on.
+# environment), the Homebrew formula and the Scoop manifest. The CLI has its own version, apart
+# from the SDK's `vX.Y.Z`. A manual run builds and checks only, unless `publish` is on.
 
 on:
   push:
@@ -214,6 +214,31 @@ jobs:
           path: packaging/eda/pypi/dist/*.whl
           if-no-files-found: error
 
+  scoop-manifest:
+    name: Scoop manifest
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.REF }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: eda-assets-windows-*
+          path: assets
+          merge-multiple: true
+      - name: Write the manifest
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          python3 packaging/eda/scripts/render-scoop.py --version "$VERSION" --sums assets --out scoop/eda.json
+          cat scoop/eda.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eda-scoop
+          path: scoop/eda.json
+          if-no-files-found: error
+
   release:
     name: GitHub release
     if: ${{ fromJSON(needs.verify.outputs.publish || 'false') }}
@@ -341,6 +366,40 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Formula/eda.rb
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "eda $VERSION"
+          git push
+
+  scoop:
+    name: Scoop
+    if: ${{ fromJSON(needs.verify.outputs.publish || 'false') }}
+    # After the release: the manifest points at its assets.
+    needs: [verify, scoop-manifest, release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the bucket token is set
+        env:
+          SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+        run: test -n "$SCOOP_BUCKET_TOKEN" || { echo "::error::SCOOP_BUCKET_TOKEN is not set"; exit 1; }
+      - uses: actions/checkout@v6
+        with:
+          repository: edagents/scoop-bucket
+          token: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          path: bucket-repo
+      - uses: actions/download-artifact@v8
+        with:
+          name: eda-scoop
+          path: manifest
+      - name: Commit and push
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          mkdir -p bucket-repo/bucket
+          cp manifest/eda.json bucket-repo/bucket/eda.json
+          cd bucket-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add bucket/eda.json
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "eda $VERSION"
           git push
