@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Install as a .NET tool: `dotnet tool install -g EdAgents.Eda`.
 - Install with npm: `npm install -g @edagents/eda`, or run it with `npx @edagents/eda`.
