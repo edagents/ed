@@ -2,7 +2,7 @@
 name = "ed-agent-cli"
 description = "Eda, a coding agent for your terminal and your editor."
 # Its own number: the CLI is released with `cli-vX.Y.Z` tags, apart from the SDK.
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version.workspace = true
 license.workspace = true
