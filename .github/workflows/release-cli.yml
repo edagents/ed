@@ -2,9 +2,9 @@ name: Release CLI (eda)
 
 # A `cli-vX.Y.Z` tag builds `eda` for six targets and five wheels, then publishes a GitHub release,
 # the `ed-agent-cli` wheels on PyPI (Trusted Publishing: PyPI trusts this file and the `pypi`
-# environment), the Homebrew formula, the Scoop manifest and the `@edagents/eda` npm packages
-# (Trusted Publishing: each package trusts this file). The CLI has its own version, apart from the
-# SDK's `vX.Y.Z`. A manual run builds and checks only, unless `publish` is on.
+# environment), the Homebrew formula, the Scoop manifest, the `@edagents/eda` npm packages and the
+# `EdAgents.Eda` .NET tool (Trusted Publishing: npm and NuGet trust this file). The CLI has its own
+# version, apart from the SDK's `vX.Y.Z`. A manual run builds and checks only, unless `publish` is on.
 
 on:
   push:
@@ -295,6 +295,58 @@ jobs:
           npm install "../tarballs/edagents-eda-$KEY-$VERSION.tgz" "../tarballs/edagents-eda-$VERSION.tgz"
           test "$(npx --no-install eda --version | tr -d '\r')" = "eda $VERSION"
 
+  nuget-pack:
+    name: NuGet package
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.REF }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.x"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: eda-assets-*
+          path: assets
+          merge-multiple: true
+      - name: Pack
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          python3 packaging/eda/scripts/render-nuget.py --assets assets --out "$RUNNER_TEMP/nuget"
+          dotnet pack "$RUNNER_TEMP/nuget" -c Release -p:Version="$VERSION" -o nupkg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eda-nuget
+          path: nupkg/*.nupkg
+          if-no-files-found: error
+
+  nuget-smoke:
+    name: NuGet smoke test (${{ matrix.os }})
+    needs: [verify, nuget-pack]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.x"
+      - uses: actions/download-artifact@v8
+        with:
+          name: eda-nuget
+          path: nupkg
+      - name: Install and run
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          dotnet tool install EdAgents.Eda --version "$VERSION" --add-source ./nupkg --tool-path ./smoke
+          test "$(./smoke/eda --version | tr -d '\r')" = "eda $VERSION"
+
   release:
     name: GitHub release
     if: ${{ fromJSON(needs.verify.outputs.publish || 'false') }}
@@ -494,3 +546,44 @@ jobs:
             publish "@edagents/eda-$key" "./tarballs/edagents-eda-$key-$VERSION.tgz"
           done
           publish "@edagents/eda" "./tarballs/edagents-eda-$VERSION.tgz"
+
+  nuget:
+    name: NuGet
+    if: ${{ fromJSON(needs.verify.outputs.publish || 'false') }}
+    needs: [verify, nuget-smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check whether the version is already there
+        id: published
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          if curl -fsS https://api.nuget.org/v3-flatcontainer/edagents.eda/index.json 2>/dev/null \
+            | jq -e --arg v "$VERSION" '.versions | index($v)' >/dev/null; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-dotnet@v6
+        if: steps.published.outputs.already != 'true'
+        with:
+          dotnet-version: "10.x"
+      - uses: actions/download-artifact@v8
+        if: steps.published.outputs.already != 'true'
+        with:
+          name: eda-nuget
+          path: nupkg
+      # Trusted Publishing: a key that lasts an hour, from a policy that names this file.
+      - uses: NuGet/login@v1
+        if: steps.published.outputs.already != 'true'
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Push
+        if: steps.published.outputs.already != 'true'
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push nupkg/*.nupkg --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --skip-duplicate

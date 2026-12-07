@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Install as a .NET tool: `dotnet tool install -g EdAgents.Eda`.
 - Install with npm: `npm install -g @edagents/eda`, or run it with `npx @edagents/eda`.
 - Install on Windows with Scoop, from the `edagents/scoop-bucket` bucket.
 - The agent is called Eda. It was Ed, which the model mixed up with the SDK. The command, the

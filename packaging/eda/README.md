@@ -13,6 +13,7 @@ key of your own for any OpenAI API compatible endpoint.
 brew install edagents/tap/eda                 # macOS and Linux
 pip install ed-agent-cli                      # or: uvx --from ed-agent-cli eda
 npm install -g @edagents/eda                  # or: npx @edagents/eda
+dotnet tool install -g EdAgents.Eda           # needs .NET 8 or newer
 ```
 
 On Windows with [Scoop](https://scoop.sh):
