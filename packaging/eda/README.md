@@ -12,6 +12,7 @@ key of your own for any OpenAI API compatible endpoint.
 ```sh
 brew install edagents/tap/eda                 # macOS and Linux
 pip install ed-agent-cli                      # or: uvx --from ed-agent-cli eda
+npm install -g @edagents/eda                  # or: npx @edagents/eda
 ```
 
 On Windows with [Scoop](https://scoop.sh):

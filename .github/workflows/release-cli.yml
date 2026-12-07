@@ -2,8 +2,9 @@ name: Release CLI (eda)
 
 # A `cli-vX.Y.Z` tag builds `eda` for six targets and five wheels, then publishes a GitHub release,
 # the `ed-agent-cli` wheels on PyPI (Trusted Publishing: PyPI trusts this file and the `pypi`
-# environment), the Homebrew formula and the Scoop manifest. The CLI has its own version, apart
-# from the SDK's `vX.Y.Z`. A manual run builds and checks only, unless `publish` is on.
+# environment), the Homebrew formula, the Scoop manifest and the `@edagents/eda` npm packages
+# (Trusted Publishing: each package trusts this file). The CLI has its own version, apart from the
+# SDK's `vX.Y.Z`. A manual run builds and checks only, unless `publish` is on.
 
 on:
   push:
@@ -239,6 +240,61 @@ jobs:
           path: scoop/eda.json
           if-no-files-found: error
 
+  npm-pack:
+    name: npm packages
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.REF }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: eda-assets-*
+          path: assets
+          merge-multiple: true
+      - name: Pack
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          python3 packaging/eda/scripts/render-npm.py --version "$VERSION" --assets assets --out pkg
+          mkdir tarballs
+          for directory in pkg/*; do (cd "$directory" && npm pack --pack-destination ../../tarballs); done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eda-npm
+          path: tarballs/*.tgz
+          if-no-files-found: error
+
+  npm-smoke:
+    name: npm smoke test (${{ matrix.key }})
+    needs: [verify, npm-pack]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: linux-x64, os: ubuntu-22.04 }
+          - { key: darwin-arm64, os: macos-latest }
+          - { key: win32-x64, os: windows-latest }
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v8
+        with:
+          name: eda-npm
+          path: tarballs
+      - name: Install and run
+        shell: bash
+        env:
+          KEY: ${{ matrix.key }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          mkdir smoke && cd smoke && echo '{}' > package.json
+          npm install "../tarballs/edagents-eda-$KEY-$VERSION.tgz" "../tarballs/edagents-eda-$VERSION.tgz"
+          test "$(npx --no-install eda --version | tr -d '\r')" = "eda $VERSION"
+
   release:
     name: GitHub release
     if: ${{ fromJSON(needs.verify.outputs.publish || 'false') }}
@@ -403,3 +459,38 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "eda $VERSION"
           git push
+
+  npm:
+    name: npm
+    if: ${{ fromJSON(needs.verify.outputs.publish || 'false') }}
+    needs: [verify, npm-smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Node 24 ships an npm new enough for trusted publishing (11.5.1 or later). No token.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v8
+        with:
+          name: eda-npm
+          path: tarballs
+      - name: Publish, platform packages first
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          publish() {
+            name="$1" file="$2"
+            if [ -n "$(npm view "$name@$VERSION" version 2>/dev/null)" ]; then
+              echo "$name@$VERSION is already published"
+              return
+            fi
+            npm publish "$file" --access public
+          }
+          # The launcher goes last, so it never points at a missing package.
+          for key in darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-arm64 win32-x64; do
+            publish "@edagents/eda-$key" "./tarballs/edagents-eda-$key-$VERSION.tgz"
+          done
+          publish "@edagents/eda" "./tarballs/edagents-eda-$VERSION.tgz"
