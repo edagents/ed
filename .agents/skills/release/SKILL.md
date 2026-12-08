@@ -150,19 +150,22 @@ here — this is the safety net for step 6.
 
 ### `release-sdk-rust.yml` → crates.io
 
-- Dry-runs the workspace publish with `cargo-workspaces` (plain
-  `cargo publish --dry-run` can't resolve the inter-crate path deps post-package).
-- Publishes crates in dependency order to crates.io.
+- Preflight packages and verifies every publishable crate with
+  `cargo package --workspace`, which resolves the inter-crate deps among
+  themselves.
+- Publishes crates in dependency order to crates.io with `--no-verify`.
 - `cargo workspaces plan --skip-published` makes re-runs safe: a run that dies
   mid-publish only publishes the crates still missing from the registry.
 - Workspace-member dev-deps must be path-only (`foo = { path = "../foo" }`), not
   `foo.workspace = true`. cargo-workspaces strips dev-deps that carry a version,
   which changes `Cargo.lock` and fails the `--locked` publish (ed-claude 1.4.0).
-- The trusted-publishing token is short-lived. In v1.5.0 it expired after four
-  of the eight crates and the rest got `403 Invalid authentication token`, but
-  cargo-workspaces 0.4.2 still exited 0. A final step now checks every planned
-  crate against the crates.io index and fails the job if one is missing. Fix a
-  failed run by dispatching the workflow again on the same tag (see below).
+- The trusted-publishing token lasts about 30 minutes. Verifying each crate
+  during the publish outlasted it in v1.5.0, v1.6.1 and v1.7.0 (`403 Invalid
+  authentication token`), so the publish job only uploads. Keep verification in
+  preflight. cargo-workspaces 0.4.2 can exit 0 on a rejected upload, so a final
+  step checks every planned crate against the crates.io index and fails the job
+  if one is missing. Fix a failed run by dispatching the workflow again on the
+  same tag (see below).
 
 ### `release-sdk-swift.yml` → XCFramework + `ed-swift`
 
