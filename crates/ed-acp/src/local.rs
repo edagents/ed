@@ -15,7 +15,7 @@
 //! error that says how to enable it.
 
 #[cfg(feature = "local")]
-pub use enabled::{catalog, complete};
+pub use enabled::{catalog, complete, set_sampling};
 
 #[cfg(not(feature = "local"))]
 pub use disabled::{catalog, complete};
@@ -45,13 +45,13 @@ mod disabled {
 
 #[cfg(feature = "local")]
 mod enabled {
-    use std::sync::OnceLock;
+    use std::sync::{Mutex as StdMutex, OnceLock};
 
     use anyhow::{Context, Result, anyhow, bail};
     use onde::inference::models::{SUPPORTED_MODEL_INFO, TOOL_CALLING_MODELS};
     use onde::inference::{
-        ChatEngine, ChatTurn, GgufModelConfig, ToolCallRequest as OndeCall, ToolCallingSupport,
-        ToolDefinition,
+        ChatEngine, ChatTurn, GgufModelConfig, SamplingConfig, ToolCallRequest as OndeCall,
+        ToolCallingSupport, ToolDefinition,
     };
     use serde_json::Value;
     use tokio::sync::Mutex;
@@ -71,6 +71,30 @@ mod enabled {
             engine: ChatEngine::new(),
             loaded: Mutex::new(None),
         })
+    }
+
+    /// What the host asked for in [`set_sampling`]. `None` leaves it to onde, which picks a
+    /// preset from the model and the platform (512 tokens on desktop, fewer on a phone).
+    static SAMPLING: StdMutex<Option<SamplingConfig>> = StdMutex::new(None);
+
+    /// Sets the sampling every on-device turn uses: the token budget, temperature and the
+    /// rest. Call it once at startup, before the first turn.
+    ///
+    /// onde's own presets cap a reply at 512 tokens on desktop and 128 on some phones, which
+    /// cuts off a turn that has to carry a tool call. A host that knows its prompts sets a
+    /// budget that fits them. `None` goes back to onde's choice. Every turn reads the setting
+    /// when it starts, so a change applies from the next turn on.
+    pub fn set_sampling(sampling: Option<SamplingConfig>) {
+        *SAMPLING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = sampling;
+    }
+
+    pub(super) fn sampling() -> Option<SamplingConfig> {
+        SAMPLING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     /// onde's tool-calling models, the ones an agent can drive.
@@ -112,14 +136,14 @@ mod enabled {
             *loaded = None;
             local
                 .engine
-                .load_gguf_model(config, None, None)
+                .load_gguf_model(config, None, sampling())
                 .await
                 .with_context(|| format!("loading {model}"))?;
             *loaded = Some(model.to_string());
         }
         let result = local
             .engine
-            .complete(turns, &tools, None)
+            .complete(turns, &tools, sampling())
             .await
             .context("on-device inference")?;
         drop(loaded);
@@ -254,8 +278,26 @@ mod tests {
     use onde::inference::{ChatTurn, ToolCallRequest};
     use serde_json::json;
 
-    use super::enabled::{catalog, to_tools, to_turns};
+    use super::enabled::{catalog, sampling, set_sampling, to_tools, to_turns};
     use crate::llm::LOCAL_DEFAULT_MODEL;
+
+    #[test]
+    fn a_host_can_set_and_clear_the_sampling() {
+        use onde::inference::SamplingConfig;
+
+        // The setting is process-wide and the other tests never read it, so this one owns it
+        // and puts it back.
+        assert!(sampling().is_none());
+        set_sampling(Some(SamplingConfig {
+            max_tokens: Some(2048),
+            ..SamplingConfig::coding()
+        }));
+        let set = sampling().expect("set");
+        assert_eq!(set.max_tokens, Some(2048));
+        assert_eq!(set.temperature, SamplingConfig::coding().temperature);
+        set_sampling(None);
+        assert!(sampling().is_none());
+    }
 
     #[test]
     fn the_default_model_is_in_the_catalog() {
