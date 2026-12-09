@@ -38,6 +38,8 @@ pub mod cli;
 pub mod content;
 pub mod llm;
 mod local;
+#[cfg(feature = "local")]
+pub use local::set_sampling;
 mod onde_sign_in;
 mod server;
 pub mod store;
