@@ -210,6 +210,6 @@ async fn load_chat(system_prompt: Option<String>) -> Result<Chat, JsValue> {
         .map_err(to_js_error)?;
     let tokenizer = tokenizers::Tokenizer::from_bytes(tokenizer).map_err(to_js_error)?;
     let gguf = store::load(&MODEL.model_url()).await.map_err(to_js_error)?;
-    let model = vectoron::Qwen2Model::load(gguf).map_err(to_js_error)?;
+    let model = vectoron::QwenModel::load(gguf).map_err(to_js_error)?;
     Chat::new(model, tokenizer, system_prompt).map_err(to_js_error)
 }

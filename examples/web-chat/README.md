@@ -3,7 +3,7 @@
 Ed running a model entirely in the browser. The page talks to a Web Worker
 that owns one model, compiled to `wasm32-unknown-unknown`. Nothing you type is
 sent to a server. Inference runs on [vectoron](https://github.com/setoelkahfi/vectoron):
-it loads the GGUF file, runs the Qwen2 forward pass and samples tokens.
+it loads the GGUF file, runs the Qwen2 or Qwen3 forward pass and samples tokens.
 
 ## Build and run
 
@@ -17,8 +17,8 @@ python3 -m http.server -d www 8080
 Open <http://localhost:8080>. No bundler, npm or special headers are needed.
 Cache Storage needs a secure context, which `localhost` counts as.
 
-`vectoron` comes from its `feature/v1` branch as a git dependency (see
-`Cargo.toml`). To build against a local checkout instead, change that line to
+`vectoron` 0.3 comes from crates.io. To build against a local checkout instead,
+change its line in `Cargo.toml` to
 `vectoron = { path = "../../../onde-vectoron" }`.
 
 ## Deploy

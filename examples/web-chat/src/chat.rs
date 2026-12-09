@@ -2,7 +2,7 @@
 //! prompt, and streaming generation.
 
 use tokenizers::Tokenizer;
-use vectoron::{Qwen2Model, Sampler, SamplerConfig};
+use vectoron::{QwenModel, Sampler, SamplerConfig};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
@@ -18,7 +18,7 @@ enum Role {
 }
 
 pub struct Chat {
-    model: Qwen2Model,
+    model: QwenModel,
     tokenizer: Tokenizer,
     eos: Vec<u32>,
     system: Option<String>,
@@ -30,7 +30,7 @@ pub struct Chat {
 
 impl Chat {
     pub fn new(
-        model: Qwen2Model,
+        model: QwenModel,
         tokenizer: Tokenizer,
         system: Option<String>,
     ) -> Result<Self, String> {
