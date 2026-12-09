@@ -57,18 +57,15 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo test --locked --workspace
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      # Publishing Ed means publishing two crates in dependency order, and plain
-      # `cargo publish --dry-run` cannot cover the second one: packaging
-      # rewrites ed-agent-tauri's path dependency on ed-agent into a registry
-      # requirement, and `^1.0.0` cannot resolve until ed-agent is actually on
-      # crates.io. A [patch] does not help, since packaging ignores it by
-      # design. cargo-workspaces knows the order and its dry run warns about
-      # the unpublished sibling rather than failing on it, so ed-agent still
-      # gets a real packaging and verification pass here.
-      - name: Install cargo-workspaces
-        run: cargo install cargo-workspaces --version 0.4.2 --locked
-      - name: Dry-run the workspace publish
-        run: cargo workspaces publish --publish-as-is --dry-run --locked --yes
+      # Every crate is built from its packaged form here, where no token is
+      # running out. `cargo package --workspace` resolves the unpublished
+      # siblings from each other, so dependents are verified too. The publish
+      # job then uploads with --no-verify.
+      - name: Package and verify the publishable crates
+        run: |
+          excludes="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(" ".join("--exclude " + p["name"] for p in json.load(sys.stdin)["packages"] if p["publish"] == []))')"
+          # shellcheck disable=SC2086
+          cargo package --workspace --locked $excludes
 
   publish:
     needs: preflight
@@ -114,10 +111,13 @@ jobs:
         env:
           TOKEN: ${{ steps.auth.outputs.token }}
         run: |
-          # --publish-interval gives the sparse index time to serve ed-agent
-          # before ed-agent-tauri's verification build tries to resolve it.
+          # The trusted-publishing token lasts about 30 minutes. Building each
+          # crate before its upload took longer than that (v1.5.0, v1.6.1, v1.7.0), so
+          # preflight verifies and this only uploads. --publish-interval gives
+          # the index time to serve a crate before its dependents go up.
           cargo workspaces publish \
             --publish-as-is \
+            --no-verify \
             --yes \
             --locked \
             --publish-interval 15 \
