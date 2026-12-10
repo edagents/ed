@@ -15,7 +15,7 @@
 //! error that says how to enable it.
 
 #[cfg(feature = "local")]
-pub use enabled::{catalog, complete, set_sampling};
+pub use enabled::{catalog, complete, load, loaded_model, set_app_id, set_sampling, unload};
 
 #[cfg(not(feature = "local"))]
 pub use disabled::{catalog, complete};
@@ -68,9 +68,82 @@ mod enabled {
     fn local() -> &'static Local {
         static LOCAL: OnceLock<Local> = OnceLock::new();
         LOCAL.get_or_init(|| Local {
-            engine: ChatEngine::new(),
+            engine: ChatEngine::with_app_id(app_id()),
             loaded: Mutex::new(None),
         })
+    }
+
+    /// The Onde app id the host set in [`set_app_id`].
+    static APP_ID: StdMutex<Option<String>> = StdMutex::new(None);
+
+    /// Sets the Onde app id the on-device engine reports under, so the Onde dashboard can
+    /// attribute loads and replies to the host app. The engine is created on first use and
+    /// keeps the id it started with, so call this once at startup, before any turn or
+    /// [`load`]. A later call changes nothing for an engine that already exists.
+    pub fn set_app_id(app_id: Option<String>) {
+        *APP_ID
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = app_id;
+    }
+
+    pub(super) fn app_id() -> Option<String> {
+        APP_ID
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// The model the engine has loaded, or `None` before the first load and after [`unload`].
+    /// Waits for a turn or load in progress, since they hold the same lock.
+    pub async fn loaded_model() -> Option<String> {
+        local().loaded.lock().await.clone()
+    }
+
+    /// Frees the loaded model. The next turn or [`load`] loads one again. Waits for a turn in
+    /// progress rather than pulling the model out from under it.
+    pub async fn unload() {
+        let local = local();
+        let mut loaded = local.loaded.lock().await;
+        local.engine.unload_model().await;
+        *loaded = None;
+    }
+
+    /// Loads `model` ahead of the first turn, downloading it the first time, and returns how
+    /// long that took (zero if it was already loaded). A host calls this to show progress
+    /// or to warm the engine, and so it can time the load on its own.
+    pub async fn load(model: &str) -> Result<std::time::Duration> {
+        let local = local();
+        let mut loaded = local.loaded.lock().await;
+        if loaded.as_deref() == Some(model) {
+            return Ok(std::time::Duration::ZERO);
+        }
+        let started = std::time::Instant::now();
+        load_locked(local, &mut loaded, model).await?;
+        Ok(started.elapsed())
+    }
+
+    /// Loads `model` into the engine. The caller holds the `loaded` lock.
+    async fn load_locked(local: &Local, loaded: &mut Option<String>, model: &str) -> Result<()> {
+        let config = GgufModelConfig::from_supported_model_id(model)
+            .ok_or_else(|| anyhow!("{model} is not an on-device model onde supports"))?;
+        if onde::inference::models::tool_calling_support(model) != ToolCallingSupport::Supported {
+            bail!("{model} can't call tools reliably, so it can't run an agent");
+        }
+        tracing::info!("loading on-device model {model}");
+        *loaded = None;
+        local
+            .engine
+            .load_gguf_model(config, None, sampling())
+            .await
+            .with_context(|| format!("loading {model}"))?;
+        *loaded = Some(model.to_string());
+        Ok(())
+    }
+
+    /// onde's error text for the NaN or infinite logits a long generation can hit on some
+    /// GPUs. The engine is unusable after it until the model is loaded again.
+    pub(super) fn is_nan_logits(message: &str) -> bool {
+        message.contains("Invalid sampling probability") || message.contains("NaN/Inf logits")
     }
 
     /// What the host asked for in [`set_sampling`]. `None` leaves it to onde, which picks a
@@ -122,30 +195,30 @@ mod enabled {
         let local = local();
         let mut loaded = local.loaded.lock().await;
         if loaded.as_deref() != Some(model) {
-            let config = GgufModelConfig::from_supported_model_id(model)
-                .ok_or_else(|| anyhow!("{model} is not an on-device model onde supports"))?;
-            if onde::inference::models::tool_calling_support(model) != ToolCallingSupport::Supported
-            {
-                bail!("{model} can't call tools reliably, so it can't run an agent");
-            }
+            let name = GgufModelConfig::from_supported_model_id(model)
+                .map(|config| config.display_name)
+                .unwrap_or_else(|| model.to_string());
             on_delta(Delta::Reasoning(&format!(
-                "Loading {} on this device. The first use downloads it.\n",
-                config.display_name
+                "Loading {name} on this device. The first use downloads it.\n"
             )));
-            tracing::info!("loading on-device model {model}");
-            *loaded = None;
-            local
-                .engine
-                .load_gguf_model(config, None, sampling())
-                .await
-                .with_context(|| format!("loading {model}"))?;
-            *loaded = Some(model.to_string());
+            load_locked(local, &mut loaded, model).await?;
         }
-        let result = local
+        let mut result = local
             .engine
-            .complete(turns, &tools, sampling())
-            .await
-            .context("on-device inference")?;
+            .complete(turns.clone(), &tools, sampling())
+            .await;
+        // NaN logits leave the engine unusable. Load the model again and run the turn once
+        // more, so the user doesn't have to restart the app.
+        if let Err(error) = &result
+            && is_nan_logits(&format!("{error:#}"))
+        {
+            tracing::warn!("on-device inference hit NaN logits, reloading and retrying: {error:#}");
+            local.engine.unload_model().await;
+            *loaded = None;
+            load_locked(local, &mut loaded, model).await?;
+            result = local.engine.complete(turns, &tools, sampling()).await;
+        }
+        let result = result.context("on-device inference")?;
         drop(loaded);
 
         if let Some(reasoning) = &result.reasoning {
@@ -278,7 +351,9 @@ mod tests {
     use onde::inference::{ChatTurn, ToolCallRequest};
     use serde_json::json;
 
-    use super::enabled::{catalog, sampling, set_sampling, to_tools, to_turns};
+    use super::enabled::{
+        app_id, catalog, is_nan_logits, sampling, set_app_id, set_sampling, to_tools, to_turns,
+    };
     use crate::llm::LOCAL_DEFAULT_MODEL;
 
     #[test]
@@ -297,6 +372,23 @@ mod tests {
         assert_eq!(set.temperature, SamplingConfig::coding().temperature);
         set_sampling(None);
         assert!(sampling().is_none());
+    }
+
+    #[test]
+    fn a_host_can_set_and_clear_the_app_id() {
+        // Process-wide like the sampling, and nothing else in these tests reads it.
+        assert!(app_id().is_none());
+        set_app_id(Some("app-123".to_string()));
+        assert_eq!(app_id().as_deref(), Some("app-123"));
+        set_app_id(None);
+        assert!(app_id().is_none());
+    }
+
+    #[test]
+    fn nan_logits_errors_are_recognised() {
+        assert!(is_nan_logits("Invalid sampling probability: NaN"));
+        assert!(is_nan_logits("generation failed: NaN/Inf logits"));
+        assert!(!is_nan_logits("out of memory"));
     }
 
     #[test]

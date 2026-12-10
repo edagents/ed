@@ -39,7 +39,7 @@ pub mod content;
 pub mod llm;
 mod local;
 #[cfg(feature = "local")]
-pub use local::set_sampling;
+pub use local::{load, loaded_model, set_app_id, set_sampling, unload};
 mod onde_sign_in;
 mod server;
 pub mod store;
