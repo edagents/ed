@@ -379,7 +379,9 @@ jobs:
   pypi:
     name: PyPI
     if: ${{ fromJSON(needs.verify.outputs.publish || 'false') }}
-    needs: [verify, wheels]
+    # build too, so PyPI is never the only channel with the version when an
+    # archive job is stuck waiting for a runner.
+    needs: [verify, build, wheels]
     runs-on: ubuntu-latest
     environment:
       name: pypi

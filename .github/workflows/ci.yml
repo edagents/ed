@@ -99,11 +99,11 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      # Not Homebrew: its bottles come from ghcr.io, which a runner can fail to resolve.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Test the Python SDK
         working-directory: ed/sdk/python
-        run: |
-          brew list uv >/dev/null 2>&1 || brew install uv
-          uv run --python 3.12 pytest
+        run: uv run --python 3.12 pytest
 
   check-wasm32:
     name: Check wasm32
