@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a release of the onde-ed Rust workspace. Covers version bumping, the release branch/PR flow, tagging, and the two tag-triggered GitHub Actions (crates.io publish and Swift XCFramework). Use when asked to create, cut, or publish a release.
+description: Cut a release of the onde-ed Rust workspace. Covers version bumping, the release branch/PR flow, tagging, and the three tag-triggered GitHub Actions (crates.io, PyPI and Swift XCFramework). Use when asked to create, cut, or publish a release.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash
 user-invocable: true
 ---
@@ -102,7 +102,9 @@ gh pr edit <n> --add-assignee <you> --add-reviewer <reviewer>
 ### 6. Merge, then tag the merge commit
 
 After approval, merge the PR, update local `development`, and tag **the merge
-commit** (this is what every historical release tag points at):
+commit** (this is what every historical release tag points at). If other PRs
+merged into `development` after the release PR and belong in the release, tag
+the head of `development` instead.
 
 Give the merge commit a body that credits Eda. GitHub writes the merge commit's
 message itself and copies nothing from the PR description or the branch's
@@ -223,6 +225,13 @@ is a real failure or a network flake (v1.8.0 hit `Could not resolve host:
 ghcr.io` while `brew install uv` ran), and only the second kind is fixed by a
 rerun.
 
+## When PyPI signing fails
+
+The publish job signs attestations before it uploads, and fails with
+`500 Server Error ... rekor.sigstore.dev/api/v1/log/entries` when Sigstore's
+transparency log is down (v1.9.0). Nothing was uploaded. Wait, then
+`gh run rerun <run-id> -R edagents/ed --failed`.
+
 ## Manual / recovery runs
 
 The crates.io and Swift workflows have a `workflow_dispatch` with a `publish` boolean and a
@@ -230,6 +239,10 @@ The crates.io and Swift workflows have a `workflow_dispatch` with a `publish` bo
 after tagging — e.g. the crates.io publish succeeded but the Swift build timed
 out. Point it at the existing `vX.Y.Z` tag; the crates.io re-run skips anything
 already on the registry.
+
+The Swift workflow does not check out `release_tag` (#109), so dispatch it with
+the tag as the ref: `gh workflow run release-sdk-swift.yml --ref vX.Y.Z -f
+publish=true -f release_tag=vX.Y.Z`.
 
 ## Toolchain
 
