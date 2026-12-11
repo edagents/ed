@@ -8,8 +8,8 @@
 - The agent is called Eda. It was Ed, which the model mixed up with the SDK. The command, the
   config directory and the `EDA_*` variables don't change.
 - Sign in with Onde in the browser: Zed and Android Studio show a "Sign in with Onde" button, and
-  `eda --login` does the same from a terminal. Xcode doesn't show the button, so run `eda --login`
-  once before using Eda there. `eda --setup` stays for a key
+  `eda --login` does the same from a terminal. Xcode showed no button when tried, so run
+  `eda --login` once before using Eda there. `eda --setup` stays for a key
   of your own, and an `EDA_PROVIDER` in the environment keeps the old behaviour.
 - Commits Eda helps write end with `Co-Authored-By: Eda v<version> <noreply@edagents.dev>`. Set
   `EDA_COMMIT_TRAILER=off` to turn it off.
