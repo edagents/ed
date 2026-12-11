@@ -1,0 +1,42 @@
+name: Promote main
+
+# Fast-forwards main to the newest vX.Y.Z tag once the release is on crates.io,
+# PyPI and ed-swift. It runs after each of the three release workflows; only the
+# last one to finish finds everything published. Never open a
+# development -> main PR: merging it would delete development.
+#
+# The release workflows stay separate because crates.io and PyPI trusted
+# publishing name them by file.
+#
+# PROMOTE_MAIN_TOKEN needs contents and workflows write on this repository.
+# GitHub's own token cannot push a release that changes .github/workflows.
+#
+# workflow_run only fires from the copy of this file on the default branch.
+
+on:
+  workflow_run:
+    workflows:
+      - Release SDK Python (PyPI)
+      - Release SDK Rust (crates.io)
+      - Release SDK Swift
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: promote-main
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The script and the checker come from the default branch.
+          fetch-depth: 0
+          token: ${{ secrets.PROMOTE_MAIN_TOKEN || github.token }}
+      - run: scripts/promote-main.sh

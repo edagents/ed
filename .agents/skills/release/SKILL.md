@@ -125,22 +125,30 @@ git push origin vX.Y.Z
 
 ### 7. Promote `development` → `main`
 
-Fast-forward `main` to the tag by pushing it. **Do not open a
+`promote-main.yml` does this once the release is on crates.io, PyPI and
+ed-swift, so there is normally nothing to do. **Do not open a
 `development` → `main` PR**: the repository deletes head branches on merge
 ("Automatically delete head branches"), so merging one deletes `development`.
 An open PR with `development` as its head also makes GitHub treat the next
 release PR into `development` as stacked, and `gh pr merge` can refuse it.
 
+The workflow runs `scripts/promote-main.sh`, which fast-forwards `main` to the
+newest release tag. If it did not run or failed:
+
 ```sh
-git fetch origin
-git merge-base --is-ancestor origin/main vX.Y.Z   # must succeed: main has nothing of its own
-git push origin vX.Y.Z^{commit}:refs/heads/main
+DRY_RUN=1 scripts/promote-main.sh   # says what is still missing
+gh workflow run promote-main.yml -R edagents/ed
 ```
+
+It needs the `PROMOTE_MAIN_TOKEN` secret (contents and workflows write) for a
+release that changes `.github/workflows`. Without it, run
+`scripts/promote-main.sh` from your own checkout.
 
 If `main` has commits that are not on `development`, stop and bring them onto
 `development` first. Never force-push `main`.
 
-The push runs `ci.yml` on `main` as a final green check.
+A push made with `PROMOTE_MAIN_TOKEN` or by hand runs `ci.yml` on `main` as a
+final green check.
 
 ## What the tag triggers
 
@@ -238,7 +246,7 @@ not release-time config.
 - [ ] Commit `Release X.Y.Z: bump the workspace`.
 - [ ] PR → `development`, reviewed, merged.
 - [ ] `vX.Y.Z` tag on the merge commit, pushed.
-- [ ] `main` fast-forwarded to the tag (no PR).
 - [ ] The three tag workflows green (crates.io, Swift, PyPI).
+- [ ] `main` fast-forwarded to the tag by `promote-main.yml` (no PR).
 - [ ] Issues the release fixes are closed by hand. `Closes #N` only fires when a PR
       merges into the default branch (`main`), and these PRs merge into `development`.
