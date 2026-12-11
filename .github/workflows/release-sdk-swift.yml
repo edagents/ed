@@ -142,7 +142,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/') || inputs.publish
         uses: actions/checkout@v6
         with:
-          repository: ondeinference/ed-swift
+          repository: edagents/ed-swift
           token: ${{ secrets.ED_SWIFT_PAT }}
           path: ed-swift
       - name: Update Swift package

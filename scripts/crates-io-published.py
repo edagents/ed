@@ -29,7 +29,7 @@ def index_path(crate: str) -> str:
 def versions(crate: str) -> list[str]:
     request = urllib.request.Request(
         f"https://index.crates.io/{index_path(crate)}",
-        headers={"User-Agent": "ed-release (https://github.com/ondeinference/ed)"},
+        headers={"User-Agent": "ed-release (https://github.com/edagents/ed)"},
     )
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
