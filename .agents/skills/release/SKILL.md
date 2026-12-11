@@ -172,7 +172,7 @@ here — this is the safety net for step 6.
 - Builds the `EdFramework.xcframework` for Apple targets (~2h20m build;
   **not** cancel-in-progress — killing it leaves half-published state).
 - Creates a GitHub Release with the xcframework zip + checksum as assets.
-- Checks out `ondeinference/ed-swift`, rewrites `Package.swift` with the new
+- Checks out `edagents/ed-swift`, rewrites `Package.swift` with the new
   release URL + checksum, copies the generated `ed_agent_ffi.swift`, commits,
   pushes to `ed-swift` `main`, and tags it `vX.Y.Z`.
 
@@ -191,7 +191,7 @@ would publish it:
    scratch directory. A caret requirement such as `"1.4"` never selects it.
 3. Revoke the token.
 4. On the crate's Settings → Trusted Publishing, add a GitHub publisher: owner
-   `ondeinference`, repository `ed`, workflow `release-sdk-rust.yml`, and the
+   `edagents`, repository `ed`, workflow `release-sdk-rust.yml`, and the
    same environment as `ed-acp`. Check the owners match `ed-acp`'s.
 5. Tag as usual. The real crate then publishes through OIDC.
 

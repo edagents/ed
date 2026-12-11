@@ -11,8 +11,8 @@
 <p align="center">
   <a href="https://crates.io/crates/ed-agent"><img src="https://img.shields.io/crates/v/ed-agent?style=flat-square&labelColor=17211D&color=235843&label=ed-agent" alt="ed-agent on crates.io"></a>
   <a href="https://crates.io/crates/ed-acp"><img src="https://img.shields.io/crates/v/ed-acp?style=flat-square&labelColor=17211D&color=235843&label=ed-acp" alt="ed-acp on crates.io"></a>
-  <a href="https://github.com/ondeinference/ed-swift"><img src="https://img.shields.io/github/v/release/ondeinference/ed-swift?style=flat-square&labelColor=17211D&color=235843&label=Swift" alt="Swift"></a>
-  <a href="https://github.com/ondeinference/ed/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ondeinference/ed/ci.yml?style=flat-square&labelColor=17211D&color=235843&label=CI" alt="CI"></a>
+  <a href="https://github.com/edagents/ed-swift"><img src="https://img.shields.io/github/v/release/edagents/ed-swift?style=flat-square&labelColor=17211D&color=235843&label=Swift" alt="Swift"></a>
+  <a href="https://github.com/edagents/ed/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/edagents/ed/ci.yml?style=flat-square&labelColor=17211D&color=235843&label=CI" alt="CI"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-235843?style=flat-square&labelColor=17211D" alt="License"></a>
 </p>
 
@@ -32,7 +32,7 @@ cargo add ed-agent   # embedded chat
 cargo add ed-acp     # ACP agent
 ```
 
-For Swift, add the package from [`ondeinference/ed-swift`](https://github.com/ondeinference/ed-swift).
+For Swift, add the package from [`edagents/ed-swift`](https://github.com/edagents/ed-swift).
 
 ## Quick start
 
