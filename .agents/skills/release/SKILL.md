@@ -34,6 +34,7 @@ ed-acp          = { version = "X.Y.Z", path = "crates/ed-acp" }
 ed-acp-tauri    = { version = "X.Y.Z", path = "crates/ed-acp-tauri" }
 ed-acp-tui      = { version = "X.Y.Z", path = "crates/ed-acp-tui" }
 ed-acp-testkit  = { version = "X.Y.Z", path = "crates/ed-acp-testkit" }
+ed-a2a          = { version = "X.Y.Z", path = "crates/ed-a2a" }
 ed-onde-account = { version = "X.Y.Z", path = "crates/ed-onde-account" }
 ed-claude       = { version = "X.Y.Z", path = "crates/ed-claude" }
 ```
@@ -143,7 +144,9 @@ The push runs `ci.yml` on `main` as a final green check.
 
 ## What the tag triggers
 
-Pushing a `vX.Y.Z` tag fires **two** workflows. Both start with a `preflight`
+Pushing a `vX.Y.Z` tag fires **three** workflows: crates.io, Swift, and
+`release-sdk-python.yml`, which builds the `edagents` wheels and publishes them to
+PyPI. The crates.io and Swift workflows start with a `preflight`
 job that validates the tag matches the `ed-agent` version in `Cargo.toml`, then
 runs fmt + test + clippy. If the version and tag disagree, the release fails
 here — this is the safety net for step 6.
@@ -195,9 +198,26 @@ would publish it:
    same environment as `ed-acp`. Check the owners match `ed-acp`'s.
 5. Tag as usual. The real crate then publishes through OIDC.
 
+## When a job is abandoned
+
+A macOS job can wait 15 minutes for a runner and end with "The job was not
+acquired by Runner of type hosted even after multiple attempts". The run shows
+`abandoned`, and `CI status` fails with it. Nothing ran, so nothing is half
+published. This hit `ci.yml` on `main`, the crates.io `publish` job and the
+Python `darwin-arm64` wheel on v1.8.0. Rerun each one:
+
+```sh
+gh run rerun <run-id> -R edagents/ed --failed
+```
+
+Read the log before rerunning a job that did start. A job that failed in a step
+is a real failure or a network flake (v1.8.0 hit `Could not resolve host:
+ghcr.io` while `brew install uv` ran), and only the second kind is fixed by a
+rerun.
+
 ## Manual / recovery runs
 
-Both workflows have a `workflow_dispatch` with a `publish` boolean and a
+The crates.io and Swift workflows have a `workflow_dispatch` with a `publish` boolean and a
 `release_tag` input. Use this to re-publish an existing tag if a run failed
 after tagging — e.g. the crates.io publish succeeded but the Swift build timed
 out. Point it at the existing `vX.Y.Z` tag; the crates.io re-run skips anything
@@ -219,4 +239,6 @@ not release-time config.
 - [ ] PR → `development`, reviewed, merged.
 - [ ] `vX.Y.Z` tag on the merge commit, pushed.
 - [ ] `main` fast-forwarded to the tag (no PR).
-- [ ] Both tag workflows green (crates.io + Swift).
+- [ ] The three tag workflows green (crates.io, Swift, PyPI).
+- [ ] Issues the release fixes are closed by hand. `Closes #N` only fires when a PR
+      merges into the default branch (`main`), and these PRs merge into `development`.
