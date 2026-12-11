@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a release of the onde-ed Rust workspace. Covers version bumping, the release branch/PR flow, tagging, and the two tag-triggered GitHub Actions (crates.io publish and Swift XCFramework). Use when asked to create, cut, or publish a release.
+description: Cut a release of the onde-ed Rust workspace. Covers version bumping, the release branch/PR flow, tagging, and the three tag-triggered GitHub Actions (crates.io, PyPI and Swift XCFramework). Use when asked to create, cut, or publish a release.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash
 user-invocable: true
 ---
@@ -102,7 +102,9 @@ gh pr edit <n> --add-assignee <you> --add-reviewer <reviewer>
 ### 6. Merge, then tag the merge commit
 
 After approval, merge the PR, update local `development`, and tag **the merge
-commit** (this is what every historical release tag points at):
+commit** (this is what every historical release tag points at). If other PRs
+merged into `development` after the release PR and belong in the release, tag
+the head of `development` instead.
 
 Give the merge commit a body that credits Eda. GitHub writes the merge commit's
 message itself and copies nothing from the PR description or the branch's
@@ -125,22 +127,30 @@ git push origin vX.Y.Z
 
 ### 7. Promote `development` → `main`
 
-Fast-forward `main` to the tag by pushing it. **Do not open a
+`promote-main.yml` does this once the release is on crates.io, PyPI and
+ed-swift, so there is normally nothing to do. **Do not open a
 `development` → `main` PR**: the repository deletes head branches on merge
 ("Automatically delete head branches"), so merging one deletes `development`.
 An open PR with `development` as its head also makes GitHub treat the next
 release PR into `development` as stacked, and `gh pr merge` can refuse it.
 
+The workflow runs `scripts/promote-main.sh`, which fast-forwards `main` to the
+newest release tag. If it did not run or failed:
+
 ```sh
-git fetch origin
-git merge-base --is-ancestor origin/main vX.Y.Z   # must succeed: main has nothing of its own
-git push origin vX.Y.Z^{commit}:refs/heads/main
+DRY_RUN=1 scripts/promote-main.sh   # says what is still missing
+gh workflow run promote-main.yml -R edagents/ed
 ```
+
+It needs the `PROMOTE_MAIN_TOKEN` secret (contents and workflows write) for a
+release that changes `.github/workflows`. Without it, run
+`scripts/promote-main.sh` from your own checkout.
 
 If `main` has commits that are not on `development`, stop and bring them onto
 `development` first. Never force-push `main`.
 
-The push runs `ci.yml` on `main` as a final green check.
+A push made with `PROMOTE_MAIN_TOKEN` or by hand runs `ci.yml` on `main` as a
+final green check.
 
 ## What the tag triggers
 
@@ -215,6 +225,13 @@ is a real failure or a network flake (v1.8.0 hit `Could not resolve host:
 ghcr.io` while `brew install uv` ran), and only the second kind is fixed by a
 rerun.
 
+## When PyPI signing fails
+
+The publish job signs attestations before it uploads, and fails with
+`500 Server Error ... rekor.sigstore.dev/api/v1/log/entries` when Sigstore's
+transparency log is down (v1.9.0). Nothing was uploaded. Wait, then
+`gh run rerun <run-id> -R edagents/ed --failed`.
+
 ## Manual / recovery runs
 
 The crates.io and Swift workflows have a `workflow_dispatch` with a `publish` boolean and a
@@ -222,6 +239,10 @@ The crates.io and Swift workflows have a `workflow_dispatch` with a `publish` bo
 after tagging — e.g. the crates.io publish succeeded but the Swift build timed
 out. Point it at the existing `vX.Y.Z` tag; the crates.io re-run skips anything
 already on the registry.
+
+The Swift workflow does not check out `release_tag` (#109), so dispatch it with
+the tag as the ref: `gh workflow run release-sdk-swift.yml --ref vX.Y.Z -f
+publish=true -f release_tag=vX.Y.Z`.
 
 ## Toolchain
 
@@ -238,7 +259,7 @@ not release-time config.
 - [ ] Commit `Release X.Y.Z: bump the workspace`.
 - [ ] PR → `development`, reviewed, merged.
 - [ ] `vX.Y.Z` tag on the merge commit, pushed.
-- [ ] `main` fast-forwarded to the tag (no PR).
 - [ ] The three tag workflows green (crates.io, Swift, PyPI).
+- [ ] `main` fast-forwarded to the tag by `promote-main.yml` (no PR).
 - [ ] Issues the release fixes are closed by hand. `Closes #N` only fires when a PR
       merges into the default branch (`main`), and these PRs merge into `development`.
