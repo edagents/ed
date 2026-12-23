@@ -229,7 +229,9 @@ rerun.
 
 The publish job signs attestations before it uploads, and fails with
 `500 Server Error ... rekor.sigstore.dev/api/v1/log/entries` when Sigstore's
-transparency log is down (v1.9.0). Nothing was uploaded. Wait, then
+transparency log is down (v1.9.0). Nothing was uploaded. Rerunning while it is
+still down fails the same way (six attempts on v1.9.0), so wait until
+<https://status.sigstore.dev> no longer says degraded, then
 `gh run rerun <run-id> -R edagents/ed --failed`.
 
 ## Manual / recovery runs
