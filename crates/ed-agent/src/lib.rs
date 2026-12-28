@@ -32,6 +32,12 @@
 //! a gate narrower than `onde`'s own support list silently disables chat on a
 //! platform that would have worked.
 //!
+//! # Onde Pulse
+//!
+//! `onde` reports anonymous usage counts by default. `ed_agent::pulse` turns
+//! that off or files the counts under your own app; see its documentation for
+//! what a report holds. The browser build has no Pulse and no such module.
+//!
 //! # Example
 //!
 //! ```no_run
@@ -75,3 +81,6 @@ pub use onde::inference::{
     ChatEngine, EngineInfo, EngineStatus, GgufModelConfig, InferenceError, SamplingConfig,
     ToolCallingSupport, UqffModelConfig,
 };
+// Not a platform gate of Ed's own: `onde` has no Pulse in the browser.
+#[cfg(not(target_arch = "wasm32"))]
+pub use onde::pulse;

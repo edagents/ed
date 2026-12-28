@@ -55,6 +55,15 @@ take types that would drag their crates into Ed's public signature and pin every
 host to Ed's version of them — and at least one of those types has already moved
 between `onde` releases. A closure keeps Ed's dependency surface to `onde` alone.
 
+## Onde Pulse
+
+On-device inference reports anonymous counts to [Onde Pulse](https://pulse.ondeinference.com) by default: which models run, how many replies and how long they take, and the country from the OS locale. No prompts, replies, file paths or account data. It works offline and never holds up a reply.
+
+Call `ed_agent::pulse::set_sending(false)` on every start, before loading a model,
+to turn it off, or set `ONDE_DISABLE_PULSE=1`. `pulse::set_key` files the counts
+under your own app. What a report holds is in the
+[`pulse` docs](https://docs.rs/onde/latest/onde/pulse/).
+
 ## Platforms
 
 Ed has no `cfg(target_os)` gates. `onde` already splits real and fallback

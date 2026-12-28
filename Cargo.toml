@@ -26,7 +26,7 @@ exclude = ["examples/web-chat"]
 [workspace.package]
 version = "1.9.0"
 edition = "2021"
-rust-version = "1.94"
+rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 authors = ["Onde Inference"]
 repository = "https://github.com/edagents/ed"
@@ -37,8 +37,9 @@ homepage = "https://ondeinference.com"
 # (there is no path override to a sibling checkout). 1.5.0 is the first release
 # with a real engine on wasm32-unknown-unknown, so ed-agent runs a model in the
 # browser as well as compiling there. ChatEngine::complete, which ed-acp's
-# local provider calls, arrived in 1.3.2.
-onde = { version = "1.5.0" }
+# local provider calls, arrived in 1.3.2. 1.8.0 is the first release with the
+# `onde::pulse` settings Ed forwards; 1.9.0 needs Rust 1.95.
+onde = { version = "1.9.0" }
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -91,4 +92,4 @@ ed-claude = { version = "1.9.0", path = "crates/ed-claude" }
 # (0.7.1) because a patch that is semver-incompatible with the requirement in
 # the graph is silently ignored.
 [patch.crates-io]
-sysctl = { git = "https://github.com/setoelkahfi/sysctl-rs.git", branch = "feature/watchos-0.6" }
+sysctl = { git = "https://github.com/ondeinference/sysctl-rs.git", branch = "feature/watchos-0.6" }

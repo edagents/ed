@@ -56,6 +56,18 @@ Streaming, history, tools and approvals are covered in [`crates/ed-agent`](crate
 - **With Claude:** [`ed-claude`](crates/ed-claude/README.md), a profile on the Anthropic API with the user's key.
 - **With MCP servers:** [`ed-mcp`](crates/ed-mcp). Onde accounts: [`ed-onde-account`](crates/ed-onde-account). Tests: [`ed-acp-testkit`](crates/ed-acp-testkit).
 
+## Onde Pulse
+
+On-device inference reports anonymous counts to [Onde Pulse](https://pulse.ondeinference.com) by default: which models run, how many replies and how long they take, and the country from the OS locale. No prompts, replies, file paths or account data. It works offline and never holds up a reply.
+
+| | Turn it off | File the counts under your app |
+|---|---|---|
+| Rust | `ed_agent::pulse::set_sending(false)` | `ed_agent::pulse::set_key(Some(key))` |
+| ACP agent (`local` feature) | `ed_acp::pulse::set_sending(false)` | `ed_acp::pulse::set_key(Some(key))` |
+| Swift | `EdPulse.setSending(false)` | `EdPulse.setKey(key)` |
+
+The choice is not saved, so make the call on every start, before loading a model. `ONDE_DISABLE_PULSE=1` also turns it off. Mention the reports in your app's privacy policy. The Python package and the browser build don't include Pulse.
+
 ## In production
 
 Ed ships in apps by Seto Elkahfi, distributed by Splitfire AB.

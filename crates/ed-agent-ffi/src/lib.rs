@@ -446,11 +446,10 @@ impl FfiEdAgent {
         approvals: Box<dyn FfiApprovalHandler>,
         events: Box<dyn FfiEventListener>,
         config: Option<FfiAgentConfig>,
-        app_id: Option<String>,
     ) -> Arc<Self> {
         let config = config.unwrap_or_default();
         Arc::new(Self {
-            inner: Ed::with_agent_and_app_id(
+            inner: Ed::with_agent(
                 FfiSink(Arc::from(events)),
                 Arc::new(ForeignExecutor(Arc::from(executor))),
                 Arc::new(ForeignApprovals(Arc::from(approvals))),
@@ -459,7 +458,6 @@ impl FfiEdAgent {
                     max_tool_output_chars: usize::try_from(config.max_tool_output_chars)
                         .unwrap_or(usize::MAX),
                 },
-                app_id,
             ),
             stream_cancel: std::sync::Mutex::new(None),
         })
@@ -475,19 +473,20 @@ impl FfiEdAgent {
         events: Box<dyn FfiEventListener>,
         config: Option<FfiAgentConfig>,
     ) -> Arc<Self> {
-        Self::build(executor, approvals, events, config, None)
+        Self::build(executor, approvals, events, config)
     }
 
-    /// Like `new`, with an Onde app id so the engine reports usage under it.
+    /// The same as `new`. The app id is ignored: use `set_pulse_key` to file
+    /// usage reports under your app.
     #[uniffi::constructor]
     pub fn new_with_app_id(
         executor: Box<dyn FfiToolExecutor>,
         approvals: Box<dyn FfiApprovalHandler>,
         events: Box<dyn FfiEventListener>,
         config: Option<FfiAgentConfig>,
-        app_id: Option<String>,
+        _app_id: Option<String>,
     ) -> Arc<Self> {
-        Self::build(executor, approvals, events, config, app_id)
+        Self::build(executor, approvals, events, config)
     }
 
     pub async fn register_tool(&self, tool: FfiToolDefinition) -> Result<(), FfiEdError> {
@@ -722,6 +721,33 @@ impl FfiEdAgent {
 #[uniffi::export]
 pub fn configure_cache_dir(path: String) {
     onde::inference::ffi::configure_cache_dir(path);
+}
+
+/// Turn Onde Pulse, the anonymous usage counts, on or off. It is on by default.
+/// Turning it off deletes what is queued. The choice is not saved, so call this
+/// on every start before loading a model.
+#[uniffi::export]
+pub fn set_pulse_sending(sending: bool) {
+    ed_agent::pulse::set_sending(sending);
+}
+
+/// File later reports under the app that owns this publishable key
+/// (`onde_pk_…`). `None` reports anonymously. Never pass an inference API key.
+#[uniffi::export]
+pub fn set_pulse_key(key: Option<String>) {
+    ed_agent::pulse::set_key(key);
+}
+
+/// Keep the report queue in `path`, a directory private to this app.
+#[uniffi::export]
+pub fn set_pulse_data_dir(path: String) {
+    ed_agent::pulse::set_data_dir(path);
+}
+
+/// Write the report queue to disk, without using the network.
+#[uniffi::export]
+pub fn flush_pulse() {
+    ed_agent::pulse::flush();
 }
 
 #[uniffi::export]

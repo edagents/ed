@@ -216,7 +216,7 @@ mistralrs = { git = "https://github.com/setoelkahfi/mistral.rs",
 
 - Apple's review guidelines do not restrict MIT/Apache 2.0 licensed code
 - The Qwen model license does not conflict with App Store distribution
-- Ensure the app's **Privacy Policy** states that inference runs entirely on-device and no user data is transmitted (this is a functional claim Onde enables, not a license issue, but legal teams will ask)
+- Ensure the app's **Privacy Policy** states that inference runs entirely on-device and that prompts and replies are not transmitted. It must also mention Onde Pulse, which reports anonymous usage counts by default (models, reply counts, timings, country), or the app must turn it off with `pulse::set_sending(false)`
 
 ---
 
