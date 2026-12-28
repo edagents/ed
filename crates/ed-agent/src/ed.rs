@@ -71,34 +71,8 @@ impl<S: EventSink> Ed<S> {
         approvals: Arc<dyn ApprovalHandler>,
         config: AgentConfig,
     ) -> Self {
-        Self::with_agent_and_app_id(sink, executor, approvals, config, None)
-    }
-
-    /// Associate telemetry with an Onde app id. See [`ChatEngine::with_app_id`].
-    pub fn with_app_id(sink: S, onde_app_id: Option<String>) -> Self {
-        Self::with_agent_and_app_id(
-            sink,
-            Arc::new(RejectingExecutor),
-            Arc::new(DenyApprovals),
-            AgentConfig::default(),
-            onde_app_id,
-        )
-    }
-
-    /// The full constructor: tools, approvals, and an Onde app id together.
-    ///
-    /// The narrower constructors each fill in defaults for what they don't
-    /// take. Use this one when you need both host tools and telemetry, which
-    /// the others cannot express between them.
-    pub fn with_agent_and_app_id(
-        sink: S,
-        executor: Arc<dyn ToolExecutor>,
-        approvals: Arc<dyn ApprovalHandler>,
-        config: AgentConfig,
-        onde_app_id: Option<String>,
-    ) -> Self {
         Self {
-            engine: ChatEngine::with_app_id(onde_app_id),
+            engine: ChatEngine::new(),
             sink,
             tools: tokio::sync::RwLock::new(HashMap::new()),
             executor,
@@ -108,6 +82,30 @@ impl<S: EventSink> Ed<S> {
             cancelled: AtomicBool::new(false),
             agent_config: config.validated(),
         }
+    }
+
+    /// The same as [`with_sink`](Self::with_sink). The app id is ignored.
+    #[deprecated(
+        since = "1.10.0",
+        note = "the app id no longer does anything; call `ed_agent::pulse::set_key` with a publishable key"
+    )]
+    pub fn with_app_id(sink: S, _onde_app_id: Option<String>) -> Self {
+        Self::with_sink(sink)
+    }
+
+    /// The same as [`with_agent`](Self::with_agent). The app id is ignored.
+    #[deprecated(
+        since = "1.10.0",
+        note = "the app id no longer does anything; call `ed_agent::pulse::set_key` with a publishable key"
+    )]
+    pub fn with_agent_and_app_id(
+        sink: S,
+        executor: Arc<dyn ToolExecutor>,
+        approvals: Arc<dyn ApprovalHandler>,
+        config: AgentConfig,
+        _onde_app_id: Option<String>,
+    ) -> Self {
+        Self::with_agent(sink, executor, approvals, config)
     }
 
     /// The underlying engine.

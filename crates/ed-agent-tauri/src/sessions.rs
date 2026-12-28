@@ -62,7 +62,6 @@ pub struct EdSessionsBuilder {
     store: Arc<dyn SessionStore>,
     executor: Arc<dyn ToolExecutor>,
     config: AgentConfig,
-    onde_app_id: Option<String>,
     approval_timeout: Duration,
     error_message: Option<String>,
     new_id: Box<dyn Fn() -> String + Send + Sync>,
@@ -80,9 +79,12 @@ impl EdSessionsBuilder {
         self
     }
 
-    /// Associate telemetry with an Onde app id.
-    pub fn onde_app_id(mut self, id: impl Into<String>) -> Self {
-        self.onde_app_id = Some(id.into());
+    /// Does nothing. Usage is reported by Onde Pulse, see `ed_agent::pulse`.
+    #[deprecated(
+        since = "1.10.0",
+        note = "the app id no longer does anything; call `ed_agent::pulse::set_key` with a publishable key"
+    )]
+    pub fn onde_app_id(self, _id: impl Into<String>) -> Self {
         self
     }
 
@@ -114,13 +116,7 @@ impl EdSessionsBuilder {
             self.approval_timeout,
         ));
         let sink = TauriSink::scoped(self.app.clone(), scope.clone(), false);
-        let ed = Ed::with_agent_and_app_id(
-            sink,
-            self.executor,
-            approvals.clone(),
-            self.config,
-            self.onde_app_id,
-        );
+        let ed = Ed::with_agent(sink, self.executor, approvals.clone(), self.config);
         EdSessions {
             shared: Arc::new(Shared {
                 app: self.app,
@@ -144,7 +140,6 @@ impl EdSessions {
             store: Arc::new(store),
             executor: Arc::new(RejectingExecutor),
             config: AgentConfig::default(),
-            onde_app_id: None,
             approval_timeout: DEFAULT_APPROVAL_TIMEOUT,
             error_message: None,
             new_id: Box::new(|| uuid::Uuid::new_v4().to_string()),

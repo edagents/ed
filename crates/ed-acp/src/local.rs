@@ -15,6 +15,7 @@
 //! error that says how to enable it.
 
 #[cfg(feature = "local")]
+#[allow(deprecated)]
 pub use enabled::{catalog, complete, load, loaded_model, set_app_id, set_sampling, unload};
 
 #[cfg(not(feature = "local"))]
@@ -68,30 +69,17 @@ mod enabled {
     fn local() -> &'static Local {
         static LOCAL: OnceLock<Local> = OnceLock::new();
         LOCAL.get_or_init(|| Local {
-            engine: ChatEngine::with_app_id(app_id()),
+            engine: ChatEngine::new(),
             loaded: Mutex::new(None),
         })
     }
 
-    /// The Onde app id the host set in [`set_app_id`].
-    static APP_ID: StdMutex<Option<String>> = StdMutex::new(None);
-
-    /// Sets the Onde app id the on-device engine reports under, so the Onde dashboard can
-    /// attribute loads and replies to the host app. The engine is created on first use and
-    /// keeps the id it started with, so call this once at startup, before any turn or
-    /// [`load`]. A later call changes nothing for an engine that already exists.
-    pub fn set_app_id(app_id: Option<String>) {
-        *APP_ID
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = app_id;
-    }
-
-    pub(super) fn app_id() -> Option<String> {
-        APP_ID
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-    }
+    /// Does nothing. The engine reports usage through [`onde::pulse`].
+    #[deprecated(
+        since = "1.10.0",
+        note = "the app id no longer does anything; call `ed_acp::pulse::set_key` with a publishable key"
+    )]
+    pub fn set_app_id(_app_id: Option<String>) {}
 
     /// The model the engine has loaded, or `None` before the first load and after [`unload`].
     /// Waits for a turn or load in progress, since they hold the same lock.
@@ -351,9 +339,7 @@ mod tests {
     use onde::inference::{ChatTurn, ToolCallRequest};
     use serde_json::json;
 
-    use super::enabled::{
-        app_id, catalog, is_nan_logits, sampling, set_app_id, set_sampling, to_tools, to_turns,
-    };
+    use super::enabled::{catalog, is_nan_logits, sampling, set_sampling, to_tools, to_turns};
     use crate::llm::LOCAL_DEFAULT_MODEL;
 
     #[test]
@@ -372,16 +358,6 @@ mod tests {
         assert_eq!(set.temperature, SamplingConfig::coding().temperature);
         set_sampling(None);
         assert!(sampling().is_none());
-    }
-
-    #[test]
-    fn a_host_can_set_and_clear_the_app_id() {
-        // Process-wide like the sampling, and nothing else in these tests reads it.
-        assert!(app_id().is_none());
-        set_app_id(Some("app-123".to_string()));
-        assert_eq!(app_id().as_deref(), Some("app-123"));
-        set_app_id(None);
-        assert!(app_id().is_none());
     }
 
     #[test]

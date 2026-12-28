@@ -248,7 +248,7 @@ publish=true -f release_tag=vX.Y.Z`.
 
 ## Toolchain
 
-The Rust toolchain is pinned in `rust-toolchain.toml` (currently `1.94.0`).
+The Rust toolchain is pinned in `rust-toolchain.toml` (currently `1.95.0`).
 Workflows read `channel` from it, so a toolchain bump is a normal source change,
 not release-time config.
 
