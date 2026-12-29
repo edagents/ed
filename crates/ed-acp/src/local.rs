@@ -4,12 +4,11 @@
 //! The rest of `ed-acp` keeps the conversation as OpenAI chat-completions JSON and calls
 //! [`LlmClient::complete`](crate::llm::LlmClient::complete) once per model turn with all of it.
 //! This module converts that JSON to onde's [`ChatTurn`]s and runs
-//! [`ChatEngine::complete`], which takes the whole conversation each call and leaves the
+//! [`ChatEngine::complete_streaming`], which takes the whole conversation each call and leaves the
 //! engine's own history alone. One engine serves the process; it loads the requested model on
 //! first use (downloading it the first time) and swaps it when the session picks another.
 //!
-//! onde doesn't stream tool-aware turns yet, so a turn's reasoning and text are reported
-//! through `on_delta` once the turn ends.
+//! A turn's reasoning and text are reported through `on_delta` as the model writes them.
 //!
 //! Without the `local` feature the provider is still selectable but every turn fails with an
 //! error that says how to enable it.
@@ -51,8 +50,8 @@ mod enabled {
     use anyhow::{Context, Result, anyhow, bail};
     use onde::inference::models::{SUPPORTED_MODEL_INFO, TOOL_CALLING_MODELS};
     use onde::inference::{
-        ChatEngine, ChatTurn, GgufModelConfig, SamplingConfig, ToolCallRequest as OndeCall,
-        ToolCallingSupport, ToolDefinition,
+        ChatEngine, ChatTurn, CompletionDelta, GgufModelConfig, SamplingConfig,
+        ToolCallRequest as OndeCall, ToolCallingSupport, ToolDefinition,
     };
     use serde_json::Value;
     use tokio::sync::Mutex;
@@ -191,30 +190,36 @@ mod enabled {
             )));
             load_locked(local, &mut loaded, model).await?;
         }
+        let mut shown = false;
         let mut result = local
             .engine
-            .complete(turns.clone(), &tools, sampling())
+            .complete_streaming(turns.clone(), &tools, sampling(), |piece| {
+                shown = true;
+                forward(piece, &mut on_delta);
+            })
             .await;
-        // NaN logits leave the engine unusable. Load the model again and run the turn once
-        // more, so the user doesn't have to restart the app.
+        // NaN logits leave the engine unusable. Load the model again, so the user doesn't
+        // have to restart the app, and run the turn once more. A turn that already showed
+        // something is not run again, because its text would appear twice.
         if let Err(error) = &result
             && is_nan_logits(&format!("{error:#}"))
         {
-            tracing::warn!("on-device inference hit NaN logits, reloading and retrying: {error:#}");
+            tracing::warn!("on-device inference hit NaN logits, reloading: {error:#}");
             local.engine.unload_model().await;
             *loaded = None;
             load_locked(local, &mut loaded, model).await?;
-            result = local.engine.complete(turns, &tools, sampling()).await;
+            if !shown {
+                result = local
+                    .engine
+                    .complete_streaming(turns, &tools, sampling(), |piece| {
+                        forward(piece, &mut on_delta);
+                    })
+                    .await;
+            }
         }
         let result = result.context("on-device inference")?;
         drop(loaded);
 
-        if let Some(reasoning) = &result.reasoning {
-            on_delta(Delta::Reasoning(reasoning));
-        }
-        if !result.text.is_empty() {
-            on_delta(Delta::Text(&result.text));
-        }
         Ok(Completion {
             content: result.text,
             tool_calls: result
@@ -234,6 +239,13 @@ mod enabled {
                 total_tokens: (result.prompt_tokens + result.completion_tokens) as u64,
             }),
         })
+    }
+
+    fn forward(piece: CompletionDelta<'_>, on_delta: &mut impl FnMut(Delta<'_>)) {
+        match piece {
+            CompletionDelta::Reasoning(text) => on_delta(Delta::Reasoning(text)),
+            CompletionDelta::Text(text) => on_delta(Delta::Text(text)),
+        }
     }
 
     /// OpenAI chat messages, as the turn loop keeps them, to onde turns.
