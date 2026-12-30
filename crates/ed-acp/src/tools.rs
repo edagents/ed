@@ -238,7 +238,7 @@ pub fn base_for(cwd: &Path, roots: &[PathBuf], root: Option<&str>) -> Result<Pat
         return Ok(cwd.to_path_buf());
     };
     // Lexical normalization resolves `..`, so `root/../elsewhere` can't pass the prefix check.
-    let candidate = normalize(Path::new(root));
+    let candidate = normalize(&cwd.join(root));
     let all_roots = all_roots(cwd, roots);
     for ws_root in &all_roots {
         if candidate == *ws_root {
@@ -458,5 +458,12 @@ mod fs_path_tests {
         );
         assert!(base_for(&cwd, &roots, Some("/ws/b/../c")).is_err());
         assert!(base_for(&cwd, &roots, Some("/etc")).is_err());
+        // A relative root is relative to the session, not to the process.
+        assert_eq!(base_for(&cwd, &roots, Some(".")).unwrap(), cwd);
+        assert_eq!(
+            base_for(&cwd, &roots, Some("sub")).unwrap(),
+            PathBuf::from("/ws/a/sub")
+        );
+        assert!(base_for(&cwd, &roots, Some("../outside")).is_err());
     }
 }
