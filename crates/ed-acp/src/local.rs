@@ -8,7 +8,9 @@
 //! engine's own history alone. One engine serves the process; it loads the requested model on
 //! first use (downloading it the first time) and swaps it when the session picks another.
 //!
-//! A turn's reasoning and text are reported through `on_delta` as the model writes them.
+//! A turn's reasoning and text are reported through `on_delta` as the model writes them. A
+//! turn that only thinks past [`MAX_REASONING_TOKENS`] is run again with thinking off, so it
+//! still ends in a reply or a tool call.
 //!
 //! Without the `local` feature the provider is still selectable but every turn fails with an
 //! error that says how to enable it.
@@ -50,7 +52,7 @@ mod enabled {
     use anyhow::{Context, Result, anyhow, bail};
     use onde::inference::models::{SUPPORTED_MODEL_INFO, TOOL_CALLING_MODELS};
     use onde::inference::{
-        ChatEngine, ChatTurn, CompletionDelta, GgufModelConfig, SamplingConfig,
+        ChatEngine, ChatTurn, CompletionDelta, GgufModelConfig, SamplingConfig, StreamOptions,
         ToolCallRequest as OndeCall, ToolCallingSupport, ToolDefinition,
     };
     use serde_json::Value;
@@ -71,6 +73,31 @@ mod enabled {
             engine: ChatEngine::new(),
             loaded: Mutex::new(None),
         })
+    }
+
+    /// How many tokens a turn may think before it is run again with thinking off. A small
+    /// model can think until its token budget is gone and never answer. Phones are slower,
+    /// so they stop sooner.
+    pub(super) const MAX_REASONING_TOKENS: u64 =
+        if cfg!(any(target_os = "ios", target_os = "android")) {
+            1024
+        } else {
+            2048
+        };
+
+    /// The options for a turn: capped thinking first, and no thinking once the cap was hit.
+    pub(super) fn options(thought_too_long: bool) -> StreamOptions {
+        if thought_too_long {
+            StreamOptions {
+                thinking: Some(false),
+                max_reasoning_tokens: None,
+            }
+        } else {
+            StreamOptions {
+                thinking: None,
+                max_reasoning_tokens: Some(MAX_REASONING_TOKENS),
+            }
+        }
     }
 
     /// Does nothing. The engine reports usage through [`onde::pulse`].
@@ -193,7 +220,7 @@ mod enabled {
         let mut shown = false;
         let mut result = local
             .engine
-            .complete_streaming(turns.clone(), &tools, sampling(), |piece| {
+            .complete_streaming(turns.clone(), &tools, sampling(), options(false), |piece| {
                 shown = true;
                 forward(piece, &mut on_delta);
             })
@@ -211,11 +238,28 @@ mod enabled {
             if !shown {
                 result = local
                     .engine
-                    .complete_streaming(turns, &tools, sampling(), |piece| {
-                        forward(piece, &mut on_delta);
-                    })
+                    .complete_streaming(
+                        turns.clone(),
+                        &tools,
+                        sampling(),
+                        options(false),
+                        |piece| forward(piece, &mut on_delta),
+                    )
                     .await;
             }
+        }
+        // Only thinking was shown so far, so running the turn again repeats no reply.
+        if result
+            .as_ref()
+            .is_ok_and(|turn| turn.finish_reason == StreamOptions::REASONING_LIMIT)
+        {
+            tracing::info!("on-device thinking hit its limit, answering without it");
+            result = local
+                .engine
+                .complete_streaming(turns, &tools, sampling(), options(true), |piece| {
+                    forward(piece, &mut on_delta);
+                })
+                .await;
         }
         let result = result.context("on-device inference")?;
         drop(loaded);
@@ -351,7 +395,10 @@ mod tests {
     use onde::inference::{ChatTurn, ToolCallRequest};
     use serde_json::json;
 
-    use super::enabled::{catalog, is_nan_logits, sampling, set_sampling, to_tools, to_turns};
+    use super::enabled::{
+        MAX_REASONING_TOKENS, catalog, is_nan_logits, options, sampling, set_sampling, to_tools,
+        to_turns,
+    };
     use crate::llm::LOCAL_DEFAULT_MODEL;
 
     #[test]
@@ -370,6 +417,17 @@ mod tests {
         assert_eq!(set.temperature, SamplingConfig::coding().temperature);
         set_sampling(None);
         assert!(sampling().is_none());
+    }
+
+    #[test]
+    fn thinking_is_capped_first_and_off_after_the_cap() {
+        let first = options(false);
+        assert_eq!(first.thinking, None);
+        assert_eq!(first.max_reasoning_tokens, Some(MAX_REASONING_TOKENS));
+
+        let again = options(true);
+        assert_eq!(again.thinking, Some(false));
+        assert_eq!(again.max_reasoning_tokens, None);
     }
 
     #[test]
