@@ -40,11 +40,17 @@ pub mod llm;
 mod local;
 #[cfg(feature = "local")]
 #[allow(deprecated)]
-pub use local::{load, loaded_model, set_app_id, set_sampling, unload};
+pub use local::{
+    AssignedModel, load, loaded_model, loaded_model_name, set_app_id, set_assigned_model,
+    set_sampling, unload,
+};
 /// The usage reports of the on-device engine: on by default, off with
 /// `pulse::set_sending(false)`. Only the `local` feature has them; Ed itself reports nothing.
 #[cfg(feature = "local")]
 pub use onde::pulse;
+/// Which smbCloud an [`AssignedModel`] is asked of.
+#[cfg(feature = "local")]
+pub use smbcloud_gresiq_sdk::Environment;
 mod onde_sign_in;
 mod server;
 pub mod store;

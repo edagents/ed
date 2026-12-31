@@ -2199,6 +2199,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "smbcloud-gresiq-sdk",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -5471,8 +5472,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "onde"
 version = "1.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c430e218b39f4e37007c638771d94ba40d470b40a594d129c3543f72eada658"
+source = "git+https://github.com/ondeinference/onde?branch=feature%2Fassigned-model-versions#4835a9c8d1a07bfb860f6ec620486eefc6b30cd7"
 dependencies = [
  "anyhow",
  "cc",
@@ -5487,6 +5487,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "smbcloud-gresiq-sdk",
  "sys-locale",
  "thiserror 2.0.21",

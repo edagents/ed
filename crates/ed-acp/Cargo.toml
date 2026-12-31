@@ -14,11 +14,13 @@ homepage.workspace = true
 [features]
 # On-device inference with onde (`<PREFIX>_PROVIDER=local`). Off by default: it builds
 # mistral.rs and its model runtime, which a cloud-only agent doesn't need.
-local = ["dep:onde"]
+local = ["dep:onde", "dep:smbcloud-gresiq-sdk"]
 
 [dependencies]
 ed-mcp = { workspace = true, features = ["acp"] }
 onde = { workspace = true, optional = true }
+# Only for its `Environment`, which onde asks for when loading an assigned model.
+smbcloud-gresiq-sdk = { workspace = true, optional = true }
 agent-client-protocol.workspace = true
 async-trait.workspace = true
 tokio = { workspace = true, features = ["full"] }
