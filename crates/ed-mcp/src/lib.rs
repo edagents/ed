@@ -10,7 +10,9 @@
 //!   and capped at [`MAX_TOOL_NAME`] bytes.
 //! - **Read-only gating.** A tool is read-only only when its server sets `readOnlyHint: true`.
 //! - **Calls.** Progress notifications are handed to a callback, session cancellation is
-//!   forwarded as `notifications/cancelled`, and every call has a deadline.
+//!   forwarded as `notifications/cancelled`, and every call has a deadline. A call that gets no
+//!   answer fails with a plain sentence (the transport's error goes to the log), and a
+//!   read-only one is sent a second time first.
 //!
 //! A server that fails to start or to list its tools is never fatal: it is logged and its tools
 //! are absent.
@@ -33,7 +35,9 @@ use rmcp::model::{
     CallToolRequestParams, ClientCapabilities, ClientRequest, ContentBlock, ElicitationCapability,
     Implementation, ProgressNotificationParam, Request, ServerResult, Tool,
 };
-use rmcp::service::{NotificationContext, PeerRequestOptions, RequestContext, RunningService};
+use rmcp::service::{
+    NotificationContext, PeerRequestOptions, RequestContext, RunningService, ServiceError,
+};
 use rmcp::transport::StreamableHttpClientTransport;
 #[cfg(not(any(target_os = "tvos", target_os = "watchos")))]
 use rmcp::transport::TokioChildProcess;
@@ -744,6 +748,8 @@ impl McpToolset {
     /// Call `name` with `args`. `on_progress` gets one line per MCP progress notification
     /// (`"Separating (25%)"`). Cancelling `cancel` sends `notifications/cancelled` and returns
     /// a failed outcome. Only an unknown tool or malformed arguments are an `Err`.
+    ///
+    /// A request that never reaches the server is sent once more when the tool is read-only.
     pub async fn call(
         &self,
         name: &str,
@@ -761,67 +767,78 @@ impl McpToolset {
             _ => bail!("tool arguments must be a JSON object"),
         };
         let params = CallToolRequestParams::new(entry.tool.tool.clone()).with_arguments(arguments);
-        let mut handle = match entry
-            .conn
-            .service
-            .peer()
-            .send_cancellable_request(
-                ClientRequest::CallToolRequest(Request::new(params)),
-                PeerRequestOptions::no_options(),
-            )
-            .await
-        {
-            Ok(handle) => handle,
-            Err(e) => {
-                return Ok(CallOutcome::failed(format!(
-                    "MCP server `{}` is not responding: {e}",
-                    entry.conn.name
-                )));
-            }
-        };
-        let mut progress = entry
-            .conn
-            .service
-            .service()
-            .progress
-            .subscribe(handle.progress_token.clone())
-            .await;
+        let server = &entry.conn.name;
         let deadline = tokio::time::sleep(self.config.call_timeout);
         tokio::pin!(deadline);
+        // A pooled connection can be dead by the time it is used, after a phone app has been in
+        // the background for instance. A tool that changes things is never sent twice.
+        let mut may_retry = entry.tool.read_only;
 
         enum End {
-            Done(Box<Result<ServerResult, rmcp::ServiceError>>),
+            Done(Box<Result<ServerResult, ServiceError>>),
             Cancelled,
             TimedOut,
         }
-        let end = loop {
-            tokio::select! {
-                r = &mut handle.rx => {
-                    break End::Done(Box::new(r.unwrap_or(Err(rmcp::ServiceError::TransportClosed))));
+        loop {
+            let mut handle = match entry
+                .conn
+                .service
+                .peer()
+                .send_cancellable_request(
+                    ClientRequest::CallToolRequest(Request::new(params.clone())),
+                    PeerRequestOptions::no_options(),
+                )
+                .await
+            {
+                Ok(handle) => handle,
+                Err(e) => return Ok(no_answer(server, &e)),
+            };
+            let mut progress = entry
+                .conn
+                .service
+                .service()
+                .progress
+                .subscribe(handle.progress_token.clone())
+                .await;
+            let end = loop {
+                tokio::select! {
+                    r = &mut handle.rx => {
+                        break End::Done(Box::new(r.unwrap_or(Err(ServiceError::TransportClosed))));
+                    }
+                    Some(p) = progress.next() => on_progress(progress_line(&p)),
+                    () = cancel.cancelled() => break End::Cancelled,
+                    () = &mut deadline => break End::TimedOut,
                 }
-                Some(p) = progress.next() => on_progress(progress_line(&p)),
-                () = cancel.cancelled() => break End::Cancelled,
-                () = &mut deadline => break End::TimedOut,
-            }
-        };
-        Ok(match end {
-            End::Done(done) => match *done {
-                Ok(ServerResult::CallToolResult(r)) => outcome_from(r),
-                Ok(_) => CallOutcome::failed("The MCP server sent an unexpected response."),
-                Err(e) => CallOutcome::failed(format!("MCP call failed: {e}")),
-            },
-            End::Cancelled => {
-                let _ = handle.cancel(Some("cancelled by user".into())).await;
-                CallOutcome::failed("Cancelled by user.")
-            }
-            End::TimedOut => {
-                let _ = handle.cancel(Some("timed out".into())).await;
-                CallOutcome::failed(format!(
-                    "Timed out after {} minutes.",
-                    self.config.call_timeout.as_secs() / 60
-                ))
-            }
-        })
+            };
+            return Ok(match end {
+                End::Done(done) => match *done {
+                    Ok(ServerResult::CallToolResult(r)) => outcome_from(r),
+                    Ok(_) => CallOutcome::failed("The MCP server sent an unexpected response."),
+                    Err(e @ ServiceError::TransportSend(_))
+                        if may_retry && !refused_sign_in(&e) && !cancel.is_cancelled() =>
+                    {
+                        tracing::warn!("MCP server `{server}`: call failed, trying once more: {e}");
+                        may_retry = false;
+                        continue;
+                    }
+                    Err(e @ (ServiceError::TransportSend(_) | ServiceError::TransportClosed)) => {
+                        no_answer(server, &e)
+                    }
+                    Err(e) => CallOutcome::failed(format!("MCP call failed: {e}")),
+                },
+                End::Cancelled => {
+                    let _ = handle.cancel(Some("cancelled by user".into())).await;
+                    CallOutcome::failed("Cancelled by user.")
+                }
+                End::TimedOut => {
+                    let _ = handle.cancel(Some("timed out".into())).await;
+                    CallOutcome::failed(format!(
+                        "Timed out after {} minutes.",
+                        self.config.call_timeout.as_secs() / 60
+                    ))
+                }
+            });
+        }
     }
 
     /// Close this session's own servers. Built-ins stay up for other sessions.
@@ -833,6 +850,29 @@ impl McpToolset {
             }
         }
     }
+}
+
+/// Whether the server was reached and turned the credentials down (401 or 403 with a
+/// challenge). rmcp keeps its transport's error type behind a box, so this reads the message.
+fn refused_sign_in(error: &ServiceError) -> bool {
+    let ServiceError::TransportSend(e) = error else {
+        return false;
+    };
+    matches!(
+        e.error.to_string().as_str(),
+        "Auth required" | "Insufficient scope"
+    )
+}
+
+/// The outcome of a call the server never answered. The transport's error names Rust types and
+/// the server's address, which neither the user nor the model should see, so it is only logged.
+fn no_answer(server: &str, error: &ServiceError) -> CallOutcome {
+    tracing::warn!("MCP server `{server}`: call failed: {error}");
+    CallOutcome::failed(if refused_sign_in(error) {
+        format!("The {server} server didn't accept the sign-in.")
+    } else {
+        format!("Couldn't reach the {server} server. It may be offline, or this device may be.")
+    })
 }
 
 /// One line for an MCP progress notification: its message, and a percentage when it has a
