@@ -1,8 +1,10 @@
 //! Streamable HTTP against an in-process rmcp server, and the Ed executor on top of it.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use axum::body::Body;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
@@ -115,17 +117,21 @@ async fn require_bearer(request: Request, next: Next) -> Result<Response, Status
     }
 }
 
-/// Serve [`Mailbox`] behind bearer auth; returns its URL.
-async fn serve() -> String {
+fn mailbox() -> axum::Router {
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(true)
         .with_sse_keep_alive(None)
         .with_cancellation_token(CancellationToken::new());
     let service: StreamableHttpService<Mailbox, LocalSessionManager> =
         StreamableHttpService::new(|| Ok(Mailbox), Default::default(), config);
-    let router = axum::Router::new()
+    axum::Router::new()
         .nest_service("/mcp", service)
-        .layer(middleware::from_fn(require_bearer));
+        .layer(middleware::from_fn(require_bearer))
+}
+
+/// Serve [`Mailbox`] behind bearer auth; returns its URL.
+async fn serve() -> String {
+    let router = mailbox();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -405,4 +411,124 @@ async fn disconnecting_removes_the_tools() {
 
     assert!(exec.definitions().await.is_empty());
     assert!(exec.execute("mcp__mail__whoami", "{}").await.is_err());
+}
+
+/// What a [`Gate`] does with the next `tools/call` requests, and how many it has seen.
+#[derive(Default)]
+struct Gate {
+    drop_next: AtomicUsize,
+    refuse: AtomicBool,
+    calls: AtomicUsize,
+}
+
+impl Gate {
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+/// A TCP relay in front of [`Mailbox`] that can hang up on a tool call without answering, which
+/// is what a client sees from a server that has gone away or a connection that has died.
+async fn serve_behind(gate: Arc<Gate>) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let router = mailbox().layer(middleware::from_fn(move |request: Request, next: Next| {
+        let gate = gate.clone();
+        async move {
+            let (parts, body) = request.into_parts();
+            let bytes = axum::body::to_bytes(body, 64 * 1024).await.unwrap();
+            if String::from_utf8_lossy(&bytes).contains("\"tools/call\"") {
+                gate.calls.fetch_add(1, Ordering::SeqCst);
+                if gate.refuse.load(Ordering::SeqCst) {
+                    return axum::http::Response::builder()
+                        .status(StatusCode::UNAUTHORIZED)
+                        .header("www-authenticate", "Bearer error=\"invalid_token\"")
+                        .body(Body::empty())
+                        .unwrap();
+                }
+                let drops = gate
+                    .drop_next
+                    .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+                if drops.is_ok() {
+                    // Panicking makes hyper close the connection with no response.
+                    panic!("hanging up on purpose");
+                }
+            }
+            next.run(Request::from_parts(parts, Body::from(bytes)))
+                .await
+        }
+    }));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    format!("http://{addr}/mcp")
+}
+
+async fn gated() -> (Arc<Gate>, McpToolset) {
+    let gate = Arc::new(Gate::default());
+    let url = serve_behind(gate.clone()).await;
+    let spec = ServerSpec::http("mail", url).with_bearer(TOKEN);
+    let set = McpToolset::connect_specs(ToolsetConfig::new(client()), &[spec], &[]).await;
+    (gate, set)
+}
+
+async fn run(set: &McpToolset, tool: &str) -> ed_mcp::CallOutcome {
+    set.call(tool, json!({}), &CancellationToken::new(), &|_| {})
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn an_unreachable_server_fails_plainly_and_works_once_it_is_back() {
+    let (gate, set) = gated().await;
+
+    gate.drop_next.store(usize::MAX, Ordering::SeqCst);
+    let out = run(&set, "mcp__mail__whoami").await;
+    assert!(out.failed);
+    assert_eq!(
+        out.text,
+        "Couldn't reach the mail server. It may be offline, or this device may be."
+    );
+    assert_eq!(gate.calls(), 2, "a read-only call is tried twice");
+
+    gate.drop_next.store(0, Ordering::SeqCst);
+    let out = run(&set, "mcp__mail__whoami").await;
+    assert_eq!(out.text, "ran whoami");
+    assert!(!out.failed);
+}
+
+#[tokio::test]
+async fn a_read_only_call_survives_one_dead_connection() {
+    let (gate, set) = gated().await;
+
+    gate.drop_next.store(1, Ordering::SeqCst);
+    let out = run(&set, "mcp__mail__whoami").await;
+
+    assert_eq!(out.text, "ran whoami");
+    assert!(!out.failed);
+    assert_eq!(gate.calls(), 2);
+}
+
+#[tokio::test]
+async fn a_tool_that_may_change_things_is_never_sent_twice() {
+    let (gate, set) = gated().await;
+
+    gate.drop_next.store(1, Ordering::SeqCst);
+    let out = run(&set, "mcp__mail__send_message").await;
+
+    assert!(out.failed);
+    assert!(out.text.starts_with("Couldn't reach the mail server."));
+    assert_eq!(gate.calls(), 1);
+}
+
+#[tokio::test]
+async fn a_refused_sign_in_is_not_reported_as_unreachable() {
+    let (gate, set) = gated().await;
+
+    gate.refuse.store(true, Ordering::SeqCst);
+    let out = run(&set, "mcp__mail__whoami").await;
+
+    assert!(out.failed);
+    assert_eq!(out.text, "The mail server didn't accept the sign-in.");
+    assert_eq!(gate.calls(), 1, "a second try would be refused too");
 }
