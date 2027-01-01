@@ -17,7 +17,10 @@
 
 #[cfg(feature = "local")]
 #[allow(deprecated)]
-pub use enabled::{catalog, complete, load, loaded_model, set_app_id, set_sampling, unload};
+pub use enabled::{
+    AssignedModel, catalog, complete, load, loaded_model, loaded_model_name, set_app_id,
+    set_assigned_model, set_sampling, unload,
+};
 
 #[cfg(not(feature = "local"))]
 pub use disabled::{catalog, complete};
@@ -56,6 +59,7 @@ mod enabled {
         ToolCallRequest as OndeCall, ToolCallingSupport, ToolDefinition,
     };
     use serde_json::Value;
+    use smbcloud_gresiq_sdk::Environment;
     use tokio::sync::Mutex;
 
     use crate::llm::{Completion, Delta, ModelInfo, ToolCallRequest, Usage};
@@ -136,6 +140,52 @@ mod enabled {
         Ok(started.elapsed())
     }
 
+    /// The model Onde Models assigns to an app, served in place of one of onde's.
+    #[derive(Clone)]
+    pub struct AssignedModel {
+        /// The smbCloud to ask.
+        pub environment: Environment,
+        /// The Onde app whose assignment to use.
+        pub app_id: String,
+        /// The app's secret, or empty when the assigned model is public.
+        pub app_secret: String,
+        /// The on-device model id it stands in for, and the one loaded when the
+        /// assignment cannot be used.
+        pub in_place_of: String,
+    }
+
+    static ASSIGNED: StdMutex<Option<AssignedModel>> = StdMutex::new(None);
+
+    /// Runs the model assigned to an app wherever [`AssignedModel::in_place_of`]
+    /// is asked for. That model is loaded itself when the app has none assigned,
+    /// or when the assigned one cannot be fetched, checked or loaded. `None`
+    /// goes back to onde's model. Takes effect at the next load.
+    ///
+    /// The assigned model has to call tools reliably; Ed cannot check that for a
+    /// model it does not know.
+    pub fn set_assigned_model(assigned: Option<AssignedModel>) {
+        *ASSIGNED
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = assigned;
+    }
+
+    /// The assignment that stands in for `model`, if the host set one for it.
+    pub(super) fn assigned_in_place_of(model: &str) -> Option<AssignedModel> {
+        ASSIGNED
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+            .filter(|assigned| assigned.in_place_of == model)
+    }
+
+    /// The display name of the model in the engine, which differs from
+    /// [`loaded_model`] when an assigned one stands in. Waits like it does.
+    pub async fn loaded_model_name() -> Option<String> {
+        let local = local();
+        let _loaded = local.loaded.lock().await;
+        local.engine.info().await.model_name
+    }
+
     /// Loads `model` into the engine. The caller holds the `loaded` lock.
     async fn load_locked(local: &Local, loaded: &mut Option<String>, model: &str) -> Result<()> {
         let config = GgufModelConfig::from_supported_model_id(model)
@@ -145,6 +195,28 @@ mod enabled {
         }
         tracing::info!("loading on-device model {model}");
         *loaded = None;
+        if let Some(assigned) = assigned_in_place_of(model) {
+            let outcome = local
+                .engine
+                .load_assigned_model_or(
+                    assigned.environment,
+                    &assigned.app_id,
+                    &assigned.app_secret,
+                    config.clone(),
+                    None,
+                    sampling(),
+                )
+                .await;
+            match outcome {
+                Ok(_) => {
+                    *loaded = Some(model.to_string());
+                    return Ok(());
+                }
+                Err(error) => tracing::warn!(
+                    "couldn't load the model assigned to this app, loading {model}: {error}"
+                ),
+            }
+        }
         local
             .engine
             .load_gguf_model(config, None, sampling())
@@ -209,9 +281,11 @@ mod enabled {
         let local = local();
         let mut loaded = local.loaded.lock().await;
         if loaded.as_deref() != Some(model) {
+            // Which model is assigned is only known once it has been asked for.
             let name = GgufModelConfig::from_supported_model_id(model)
+                .filter(|_| assigned_in_place_of(model).is_none())
                 .map(|config| config.display_name)
-                .unwrap_or_else(|| model.to_string());
+                .unwrap_or_else(|| "the model".to_string());
             on_delta(Delta::Reasoning(&format!(
                 "Loading {name} on this device. The first use downloads it.\n"
             )));
@@ -396,10 +470,28 @@ mod tests {
     use serde_json::json;
 
     use super::enabled::{
-        MAX_REASONING_TOKENS, catalog, is_nan_logits, options, sampling, set_sampling, to_tools,
-        to_turns,
+        AssignedModel, MAX_REASONING_TOKENS, assigned_in_place_of, catalog, is_nan_logits, options,
+        sampling, set_assigned_model, set_sampling, to_tools, to_turns,
     };
     use crate::llm::LOCAL_DEFAULT_MODEL;
+
+    #[test]
+    fn an_assigned_model_stands_in_for_one_model_only() {
+        // Process-wide, like the sampling: no other test reads it.
+        set_assigned_model(Some(AssignedModel {
+            environment: crate::Environment::Production,
+            app_id: "app".to_string(),
+            app_secret: String::new(),
+            in_place_of: "the-built-in".to_string(),
+        }));
+        assert_eq!(
+            assigned_in_place_of("the-built-in").map(|assigned| assigned.app_id),
+            Some("app".to_string())
+        );
+        assert!(assigned_in_place_of("another").is_none());
+        set_assigned_model(None);
+        assert!(assigned_in_place_of("the-built-in").is_none());
+    }
 
     #[test]
     fn a_host_can_set_and_clear_the_sampling() {
